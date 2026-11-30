@@ -3,6 +3,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { toast } from 'sonner';
 import { Form, FormField, FormItem, FormLabel, FormControl } from '@/components/ui/form';
+import { fetchPaged } from '@/lib/serverPage';
+import { useServerTable } from '@/hooks/useServerTable';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -137,8 +139,14 @@ export default () => {
     const [searchTermUOM, setSearchTermUOM] = useState('');
     const [searchTermAreaOfUse, setSearchTermAreaOfUse] = useState('');
     const [searchTermFirmName, setSearchTermFirmName] = useState('');
-    const [historyData, setHistoryData] = useState<IndentRecord[]>([]);
-    const [historyLoading, setHistoryLoading] = useState(false);
+    // History: only the visible page comes from the server.
+    const historyFirms = (user?.administrate || !user?.firm_access || user?.firm_access.length === 0) ? undefined : user.firm_access;
+    const history = useServerTable<IndentRecord>(
+        (request) => fetchPaged(historyFirms, {}, request, (paging) => fetchIndentRecords(historyFirms, undefined, paging)),
+        [user?.administrate, user?.firm_access],
+    );
+    const historyData = history.rows;
+    const fetchHistory = async () => history.reload();
     const [exportingIndentNo, setExportingIndentNo] = useState<string | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<IndentRecord | null>(null);
 
@@ -247,35 +255,6 @@ export default () => {
         justSubmittedRef.current = false;
     });
 
-
-    useEffect(() => {
-        if (user?.username) {
-            fetchHistory();
-        }
-    }, [user?.username, user?.firm_access]);
-
-    const fetchHistory = async () => {
-        setHistoryLoading(true);
-        try {
-            // Pass permitted firms to the service for backend-level filtering
-            const permittedFirms = (user?.administrate || !user?.firm_access || user?.firm_access.length === 0) ? undefined : user.firm_access;
-            const data = await fetchIndentRecords(permittedFirms);
-            
-            // Secondary frontend check for absolute security/robustness
-            const filtered = filterByFirmAccess(data, permittedFirms, {
-                id: (i) => i.firm_id,
-                name: (i) => i.firm_name
-            });
-            
-            setHistoryData(filtered);
-
-
-        } catch (error) {
-            console.error('Error fetching history:', error);
-        } finally {
-            setHistoryLoading(false);
-        }
-    };
 
     const historyColumns: ColumnDef<IndentRecord>[] = [
         { accessorKey: 'indent_number', header: 'Indent No.' },
@@ -597,15 +576,12 @@ export default () => {
                 }
             } catch {}
 
-            let rows = historyData.filter(r => r.indent_number === indentNo);
-            if (rows.length === 0) {
-                const data: any[] = await storeApi.fetch('indent', {
-                    indent_number: indentNo,
-                });
-                if (data && data.length > 0) {
-                    rows = data as any;
-                }
-            }
+            // all items of the indent, not only those on the visible history page
+            const rows: any[] = await storeApi.fetch('indent', {
+                indent_number: indentNo,
+                limit: 'all',
+                order: 'id.asc',
+            });
 
             if (rows.length === 0) {
                 toast.error('Indent data not found');
@@ -699,7 +675,6 @@ export default () => {
             toast.success(`Indent ${nextIndentNumber} created successfully!`);
             fetchHistory();
             updateIndentSheet(true);
-            updateAll(true);
                 // 4. Increment inventory 'indented' counts in background (non-blocking)
             data.products.forEach(product => {
                 const groupHead = product.groupHead || options?.itemGroupHeadMap?.[product.productName] || '';
@@ -1466,8 +1441,9 @@ export default () => {
                 <TabsContent value="history">
                     <DataTable
                         data={historyData}
+                            server={history.server}
                         columns={historyColumns}
-                        dataLoading={historyLoading}
+                        dataLoading={history.loading}
                         searchFields={['indent_number', 'product_name', 'indenter_name', 'firm_name', 'group_head', 'area_of_use', 'specifications']}
                     />
                 </TabsContent>
@@ -1487,7 +1463,6 @@ export default () => {
                     await deleteIndentRecord(targetId);
                     toast.success(`Indent ${indentNum} deleted successfully`);
                     setDeleteTarget(null);
-                    setHistoryData(prev => prev.filter(r => r.id !== targetId));
                     await fetchHistory();
                     updateIndentSheet(true);
                 }}

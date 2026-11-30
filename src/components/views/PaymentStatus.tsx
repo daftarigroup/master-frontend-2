@@ -775,7 +775,6 @@ export default function PIApprovals() {
 
             paymentProofAttachment.reset({ committed: true });
             setOpenDialog(false);
-            setTimeout(() => updateAll(), 1000);
         } catch (error) {
             toast.error('Failed to process payment');
             console.error('Payment error:', error);

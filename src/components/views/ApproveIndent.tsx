@@ -41,13 +41,14 @@ import { Pill } from '../ui/pill';
 import { Input } from '../ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
-    fetchIndentRecords,
+    fetchIndentPage,
     updateIndentApproval,
     updateIndentSpecifications,
     updateIndentHistoryFields,
     resetIndentStage,
     type IndentRecord
 } from '@/services/indentService';
+import { useServerTable } from '@/hooks/useServerTable';
 import { storeApi } from '@/lib/apiClient';
 import { filterByFirmAccess } from '@/lib/firmAccess';
 import { canDeleteStoreStage } from '@/lib/roleAccess';
@@ -59,7 +60,7 @@ export default function ApproveIndent() {
     const { user } = useAuth();
     const { effectivePermittedFirms } = useProject();
     const { updateAll } = useSheets();
-    const [allData, setAllData] = useState<IndentRecord[]>([]);
+    const [pendingData, setPendingData] = useState<IndentRecord[]>([]);
     const [dataLoading, setDataLoading] = useState(true);
     const [selectedIndent, setSelectedIndent] = useState<IndentRecord | null>(null);
     const [openDialog, setOpenDialog] = useState(false);
@@ -109,20 +110,23 @@ export default function ApproveIndent() {
         }
     };
 
-    const fetchData = async () => {
+    // History: only the visible page comes from the server.
+    const history = useServerTable<IndentRecord>(
+        (request) => fetchIndentPage(effectivePermittedFirms, { not_null__actual1: 'true' }, request),
+        [effectivePermittedFirms],
+    );
+
+    // Pending: the open work list.
+    const fetchPending = async () => {
         setDataLoading(true);
         try {
-            const permittedFirms = effectivePermittedFirms;
-            const records = await fetchIndentRecords(permittedFirms);
-            
+            const { rows } = await fetchIndentPage(
+                effectivePermittedFirms,
+                { is_null__actual1: 'true' },
+                { page: 1, limit: 'all' },
+            );
             // Secondary frontend check for absolute security/robustness
-            const filtered = filterByFirmAccess(records, permittedFirms, {
-                id: (i) => i.firm_id
-            });
-            
-            setAllData(filtered);
-            updateAll(true);
-
+            setPendingData(filterByFirmAccess(rows, effectivePermittedFirms, { id: (i) => i.firm_id }));
         } catch (error) {
             console.error('Failed to fetch indent records:', error);
             toast.error('Failed to load data');
@@ -131,17 +135,15 @@ export default function ApproveIndent() {
         }
     };
 
+    // After any change both lists are refreshed.
+    const fetchData = async () => {
+        history.reload();
+        await fetchPending();
+    };
+
     useEffect(() => {
-        fetchData();
+        fetchPending();
     }, [effectivePermittedFirms, user?.administrate]);
-
-    const pendingData = useMemo(() => {
-        return allData.filter(i => !i.actual1);
-    }, [allData]);
-
-    const historyData = useMemo(() => {
-        return allData.filter(i => !!i.actual1);
-    }, [allData]);
 
     const handleDownload = (data: any[]) => {
         if (!data || data.length === 0) {
@@ -183,15 +185,11 @@ export default function ApproveIndent() {
                 }
             } catch {}
 
-            let rows = allData.filter(r => r.indent_number === indentNo);
-            if (rows.length === 0) {
-                const data: any[] = await storeApi.fetch('indent', {
-                    indent_number: indentNo,
-                });
-                if (data && data.length > 0) {
-                    rows = data as any;
-                }
-            }
+            const rows: any[] = await storeApi.fetch('indent', {
+                indent_number: indentNo,
+                limit: 'all',
+                order: 'id.asc',
+            });
 
             if (rows.length === 0) {
                 toast.error('Indent data not found');
@@ -866,7 +864,7 @@ export default function ApproveIndent() {
                     subtext="Update Indent status to Approve or Reject them"
                     tabs
                     pendingCount={pendingData.length}
-                    historyCount={historyData.length}
+                    historyCount={history.total}
                 >
                     <CheckSquare size={50} className="text-primary" />
                 </Heading>
@@ -923,10 +921,11 @@ export default function ApproveIndent() {
                 </TabsContent>
                 <TabsContent value="history" className="m-0 border-none p-0">
                     <DataTable
-                        data={historyData}
+                        data={history.rows}
+                        server={history.server}
                         columns={historyColumns}
                         searchFields={['product_name', 'indenter_name', 'vendor_type', 'firm_name']}
-                        dataLoading={dataLoading}
+                        dataLoading={history.loading}
                         meta={{
                             editingRow,
                             editValues,
@@ -1067,9 +1066,7 @@ export default function ApproveIndent() {
                     await resetIndentStage(targetId, 'approval');
                     toast.success(`Approval details for Indent ${indentNum} deleted and reset`);
                     setDeleteTarget(null);
-                    setAllData(prev => prev.map(r => r.id === targetId ? { ...r, actual1: '', status: 'Pending', vendor_type: 'Pending', approved_quantity: 0, planned2: '' } : r));
                     await fetchData();
-                    updateAll(true);
                 }}
             />
         </div>

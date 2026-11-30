@@ -1,3 +1,4 @@
+import { hasPageAccess } from '@/lib/permissions';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
@@ -75,7 +76,7 @@ export default function WorkOrders() {
   const firmId = toFirmParam(selectedProject);
   const { page, limit, setPage, setLimit } = usePagination(20);
   const { user } = useAuth();
-  const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN' || hasPageAccess(user, 'maint_pending', 'EDIT');
 
   const tab = tabFromParams(sp);
   const viewParam = sp.get('view');

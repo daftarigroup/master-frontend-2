@@ -48,7 +48,7 @@ interface UsersTableData {
     username: string;
     name: string;
     password: string;
-    role: 'SUPER_ADMIN' | 'ADMIN' | 'USER';
+    role: 'SUPER_ADMIN' | 'ADMIN' | 'USER' | 'HO';
     modify_access: 'EDIT' | 'VIEW';
     firmNameMatch: string;
     firm_access: string[];
@@ -233,6 +233,13 @@ const SYSTEM_HIERARCHY: SystemConfig[] = [
                 description: 'Track material lifting logs against purchase orders',
                 viewKeys: ['ordersView'],
                 editKeys: ['ordersView'],
+            },
+            {
+                id: 'transport_log_book',
+                name: 'Transport Log Book',
+                description: 'Vehicle and transport trip log',
+                viewKeys: ['transportLogBook'],
+                editKeys: ['transportLogBook'],
             },
             {
                 id: 'store_in',
@@ -521,17 +528,45 @@ const SYSTEM_HIERARCHY: SystemConfig[] = [
             },
             {
                 id: 'hr_candidate',
-                name: 'Candidate Pipeline & Social Postings',
+                name: 'Candidate Pipeline',
                 description: 'Track candidate enquiries through the hiring pipeline and manage job postings on social platforms',
                 viewKeys: ['hrCandidate'],
                 editKeys: ['hrCandidate'],
             },
             {
+                id: 'hr_social_site',
+                name: 'Social Postings',
+                description: 'Job postings on social accounts',
+                viewKeys: ['hrSocialSite'],
+                editKeys: ['hrSocialSite'],
+            },
+            {
                 id: 'hr_employee',
-                name: 'Employee Directory & Operations',
+                name: 'Employee Directory',
                 description: 'Employee directory, manpower deployment, and after-joining/after-leaving workflows',
                 viewKeys: ['hrEmployee'],
                 editKeys: ['hrEmployee'],
+            },
+            {
+                id: 'hr_deployment',
+                name: 'Deployment',
+                description: 'Project deployment of employees',
+                viewKeys: ['hrDeployment'],
+                editKeys: ['hrDeployment'],
+            },
+            {
+                id: 'hr_after_joining',
+                name: 'After Joining',
+                description: 'Onboarding work after joining',
+                viewKeys: ['hrAfterJoining'],
+                editKeys: ['hrAfterJoining'],
+            },
+            {
+                id: 'hr_after_leaving',
+                name: 'After Leaving',
+                description: 'Exit work after leaving',
+                viewKeys: ['hrAfterLeaving'],
+                editKeys: ['hrAfterLeaving'],
             },
             {
                 id: 'hr_gate_pass',
@@ -546,6 +581,13 @@ const SYSTEM_HIERARCHY: SystemConfig[] = [
                 description: 'Record and monitor daily employee attendance and shift logs',
                 viewKeys: ['hrAttendance'],
                 editKeys: ['hrAttendance'],
+            },
+            {
+                id: 'hr_mark_attendance',
+                name: 'Mark Attendance',
+                description: 'Punch attendance',
+                viewKeys: ['hrMarkAttendance'],
+                editKeys: ['hrMarkAttendance'],
             },
             {
                 id: 'hr_leave',
@@ -607,11 +649,11 @@ const SYSTEM_HIERARCHY: SystemConfig[] = [
                 editKeys: ['assetAll'],
             },
             {
-                id: 'asset_daily_entry',
-                name: 'Daily Entry',
-                description: 'Log diesel issued and machine meter readings. Also open to anyone with All Assets',
-                viewKeys: ['assetDailyEntry'],
-                editKeys: ['assetDailyEntry'],
+                id: 'asset_equipment',
+                name: 'Equipment Master',
+                description: 'Equipment master list',
+                viewKeys: ['assetEquipment'],
+                editKeys: ['assetEquipment'],
             },
             {
                 id: 'asset_work_logs',
@@ -802,60 +844,11 @@ const SYSTEM_HIERARCHY: SystemConfig[] = [
                 editKeys: ['maintAddMachine'],
             },
             {
-                id: 'maint_plans',
-                name: 'Maintenance Plans (now Work Orders)',
-                description: 'The Plans page was retired; this permission opens Work Orders',
-                viewKeys: ['maintPlans'],
-                editKeys: ['maintPlans'],
-            },
-            {
-                id: 'maint_tasks',
-                name: 'Work Orders',
-                description: 'Work Orders screen: scheduled, breakdown and repair jobs, outsourced repair track. Also opened by Repair Tasks, Sent Machines, Store In, Repair Payments, Plans and Assign Task',
-                viewKeys: ['maintTasks'],
-                editKeys: ['maintTasks'],
-            },
-            {
-                id: 'maint_assign_task',
-                name: 'Assign Task (now Work Orders)',
-                description: 'The Assign Task page was retired; this permission opens Work Orders',
-                viewKeys: ['maintAssignTask'],
-                editKeys: ['maintAssignTask'],
-            },
-            {
                 id: 'maint_pending',
                 name: 'Pending Approvals',
                 description: 'Review and verify completed service tasks and approve work order closures',
                 viewKeys: ['maintPending'],
                 editKeys: ['maintPending'],
-            },
-            {
-                id: 'maint_breakdowns',
-                name: 'Breakdowns',
-                description: 'Breakdown tickets, downtime tracking, root cause, and Resolve',
-                viewKeys: ['maintBreakdowns'],
-                editKeys: ['maintBreakdowns'],
-            },
-            {
-                id: 'maint_daily_log',
-                name: 'Daily Machine Log (now Daily Entry)',
-                description: 'Replaced by Asset > Daily Entry; this permission opens it',
-                viewKeys: ['maintDailyLog'],
-                editKeys: ['maintDailyLog'],
-            },
-            {
-                id: 'maint_daily_report',
-                name: 'Daily Report (retired)',
-                description: 'Page removed; kept so existing grants stay valid. Opens Reports',
-                viewKeys: ['maintDailyReport'],
-                editKeys: ['maintDailyReport'],
-            },
-            {
-                id: 'maint_calendar',
-                name: 'Maintenance Calendar (retired)',
-                description: 'Page removed; kept so existing grants stay valid',
-                viewKeys: ['maintCalendar'],
-                editKeys: ['maintCalendar'],
             },
             {
                 id: 'maint_reports',
@@ -866,72 +859,6 @@ const SYSTEM_HIERARCHY: SystemConfig[] = [
             },
         ]
     },
-    {
-        id: 'repair',
-        name: 'Repair Management System',
-        badgeBg: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800',
-        badgeText: 'Repair Module',
-        icon: <Hammer className="size-5 text-amber-500" />,
-        description: 'Workshop repair tasks, sent machines, spare parts, repair disbursements, and AMC agreements',
-        pages: [
-            {
-                id: 'repair_tasks',
-                name: 'Repair Tasks (now Work Orders)',
-                description: 'Opens Work Orders filtered to repairs',
-                viewKeys: ['repairTasks'],
-                editKeys: ['repairTasks'],
-            },
-            {
-                id: 'repair_storein',
-                name: 'Store In (now Work Orders)',
-                description: 'Outsourced repairs: machine received back from vendor',
-                viewKeys: ['repairStoreIn'],
-                editKeys: ['repairStoreIn'],
-            },
-            {
-                id: 'repair_sentmachine',
-                name: 'Sent Machines (now Work Orders)',
-                description: 'Outsourced repairs: sending a machine to a vendor',
-                viewKeys: ['repairSentMachine'],
-                editKeys: ['repairSentMachine'],
-            },
-            {
-                id: 'repair_parts_vendors',
-                name: 'Parts & Vendors',
-                description: 'Spare parts inventory catalog, replacement stock, and repair vendor directory',
-                viewKeys: ['repairPartsVendors'],
-                editKeys: ['repairPartsVendors'],
-            },
-            {
-                id: 'repair_payment',
-                name: 'Repair Payments (now Work Orders)',
-                description: 'Outsourced repairs: marking the vendor bill paid',
-                viewKeys: ['repairPayment'],
-                editKeys: ['repairPayment'],
-            },
-            {
-                id: 'repair_amc',
-                name: 'AMC Contracts',
-                description: 'Annual Maintenance Contracts, vendor service terms, SLAs, and contract renewals',
-                viewKeys: ['repairAmc'],
-                editKeys: ['repairAmc'],
-            },
-            {
-                id: 'repair_calendar',
-                name: 'Repair Calendar',
-                description: 'Repair workshop schedules, expected delivery timelines, and servicing dates',
-                viewKeys: ['repairCalendar'],
-                editKeys: ['repairCalendar'],
-            },
-            {
-                id: 'repair_daily_report',
-                name: 'Repair Daily Report',
-                description: 'Daily report on machine repairs, workshop activity, and turnaround time',
-                viewKeys: ['repairDailyReport'],
-                editKeys: ['repairDailyReport'],
-            },
-        ]
-    }
 ];
 
 export default function ManageUsers() {
@@ -990,8 +917,8 @@ export default function ManageUsers() {
                         (key) => user[key as keyof UserPermissions] === true
                     );
 
-                    const userRole: 'SUPER_ADMIN' | 'ADMIN' | 'USER' =
-                        user.role === 'SUPER_ADMIN' || user.role === 'ADMIN' || user.role === 'USER'
+                    const userRole: 'SUPER_ADMIN' | 'ADMIN' | 'USER' | 'HO' =
+                        user.role === 'SUPER_ADMIN' || user.role === 'ADMIN' || user.role === 'USER' || user.role === 'HO'
                             ? user.role
                             : (user.administrate ? 'SUPER_ADMIN' : 'USER');
 
@@ -1056,6 +983,9 @@ export default function ManageUsers() {
                         </Pill>
                     );
                 }
+                if (role === 'HO') {
+                    return <Pill variant="primary">HEAD OFFICE</Pill>;
+                }
                 if (role === 'ADMIN') {
                     return (
                         <Pill variant="primary" className="bg-gradient-to-r from-blue-600 to-cyan-600 text-white border-none shadow-sm shadow-blue-500/20 font-bold px-2.5 py-1">
@@ -1078,11 +1008,11 @@ export default function ManageUsers() {
                     <Building size={14} className="text-muted-foreground shrink-0" />
                     <span className={cn(
                         "px-2.5 py-0.5 rounded-full text-xs font-semibold border",
-                        row.original.role === 'SUPER_ADMIN' || row.original.firm_access.length === 0
+                        row.original.role === 'SUPER_ADMIN' || row.original.role === 'HO' || row.original.firm_access.length === 0
                             ? "bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800"
                             : "bg-muted text-muted-foreground border-border"
                     )}>
-                        {row.original.role === 'SUPER_ADMIN'
+                        {row.original.role === 'SUPER_ADMIN' || row.original.role === 'HO'
                             ? "All Projects (Global)"
                             : row.original.firm_access.length > 0
                                 ? `${row.original.firm_access.length} Project(s)`
@@ -1230,7 +1160,7 @@ export default function ManageUsers() {
         name: z.string().min(1, 'Full name is required'),
         username: z.string().min(3, 'Username must be at least 3 characters'),
         password: z.string().min(4, 'Password must be at least 4 characters'),
-        role: z.enum(['SUPER_ADMIN', 'ADMIN', 'USER']),
+        role: z.enum(['SUPER_ADMIN', 'ADMIN', 'USER', 'HO']),
         firmNameMatch: z.string().optional(),
         firm_access: z.array(z.string()),
         permissions: z.array(z.string()),
@@ -1268,7 +1198,6 @@ export default function ManageUsers() {
         const initialModes: Record<string, 'VIEW' | 'EDIT'> = {};
         const initialDeletes: Record<string, boolean> = {};
         const userPerms = user?.permissions || [];
-        const isUserViewOnly = user?.modify_access === 'VIEW';
         const rawUserPageAccess = user?.page_access;
         const userPageAccess: Record<string, any> =
             typeof rawUserPageAccess === 'string'
@@ -1282,13 +1211,8 @@ export default function ManageUsers() {
 
                 if (explicitMode === 'VIEW' || explicitMode === 'EDIT') {
                     initialModes[page.id] = explicitMode;
-                } else if (isUserViewOnly) {
-                    initialModes[page.id] = 'VIEW';
-                } else if (page.editKeys.length > page.viewKeys.length) {
-                    const hasAllEdit = page.editKeys.every((k) => userPerms.includes(k));
-                    initialModes[page.id] = hasAllEdit ? 'EDIT' : 'VIEW';
                 } else {
-                    initialModes[page.id] = 'EDIT';
+                    initialModes[page.id] = 'VIEW';
                 }
 
                 const explicitDelete = userPageAccess[`${page.id}_delete`] === true || 
@@ -1347,20 +1271,14 @@ export default function ManageUsers() {
             return;
         }
 
-        const effectivePermissions = value.role === 'SUPER_ADMIN'
+        const effectivePermissions: string[] = value.role === 'SUPER_ADMIN'
             ? [...allPermissionKeys]
-            : value.permissions;
+            : value.permissions.filter((k) => k !== 'administrate');
 
-        let computedModifyAccess: 'EDIT' | 'VIEW' = 'EDIT';
-        if (value.role === 'USER') {
-            const allPages = SYSTEM_HIERARCHY.flatMap((s) => s.pages);
-            const enabledPages = allPages.filter((p) =>
-                p.viewKeys.some((k) => effectivePermissions.includes(k)) ||
-                p.editKeys.some((k) => effectivePermissions.includes(k))
-            );
-
-            const hasAnyEditPage = enabledPages.some((p) => (pageAccessModes[p.id] || 'EDIT') === 'EDIT');
-            computedModifyAccess = hasAnyEditPage ? 'EDIT' : 'VIEW';
+        if (selectedUser?.role === 'SUPER_ADMIN' && value.role !== 'SUPER_ADMIN' &&
+            effectivePermissions.length >= allPermissionKeys.length - 1) {
+            toast.error('This user was a Super Admin, so every page is still ticked. Untick the pages they should not have.');
+            return;
         }
 
         // Calculate system_access and page_access JSON structures
@@ -1376,7 +1294,7 @@ export default function ManageUsers() {
 
                     if (isEnabled) {
                         systemHasAccess = true;
-                        const mode = pageAccessModes[page.id] || 'EDIT';
+                        const mode = pageAccessModes[page.id] || 'VIEW';
                         activePageAccess[page.id] = mode;
                         if (value.role === 'ADMIN' && mode === 'EDIT' && pageDeleteModes[page.id]) {
                             activePageAccess[`${page.id}_delete`] = true;
@@ -1394,12 +1312,14 @@ export default function ManageUsers() {
             name: value.name,
             password: value.password,
             role: value.role,
-            modify_access: computedModifyAccess,
+            // VIEW/EDIT is decided per page (page_access); the old whole-user lock is no longer used
+            modify_access: 'EDIT',
             firmNameMatch: value.firmNameMatch || '',
-            firm_access: value.firm_access.map(String).filter(Boolean),
+            // HO covers all projects, so no per-project list is stored
+            firm_access: value.role === 'HO' ? [] : value.firm_access.map(String).filter(Boolean),
             system_access: activeSystemAccess,
             page_access: activePageAccess,
-            administrate: value.role === 'SUPER_ADMIN' || effectivePermissions.includes('administrate'),
+            administrate: value.role === 'SUPER_ADMIN',
         };
 
         allPermissionKeys.forEach((perm) => {
@@ -1442,7 +1362,7 @@ export default function ManageUsers() {
 
     const getPageAccessMode = (page: SystemPageConfig): 'VIEW' | 'EDIT' => {
         if (currentRole === 'SUPER_ADMIN') return 'EDIT';
-        return pageAccessModes[page.id] || 'EDIT';
+        return pageAccessModes[page.id] || 'VIEW';
     };
 
     const isPageDeleteEnabled = (page: SystemPageConfig) => {
@@ -1461,7 +1381,7 @@ export default function ManageUsers() {
         }
         const nextPermsSet = new Set(currentPermissions);
         if (checked) {
-            const mode = pageAccessModes[page.id] || 'EDIT';
+            const mode = pageAccessModes[page.id] || 'VIEW';
             page.viewKeys.forEach((k) => nextPermsSet.add(k));
             if (mode === 'EDIT') {
                 page.editKeys.forEach((k) => nextPermsSet.add(k));
@@ -1505,7 +1425,7 @@ export default function ManageUsers() {
 
         system.pages.forEach((page) => {
             if (checked) {
-                const mode = pageAccessModes[page.id] || 'EDIT';
+                const mode = pageAccessModes[page.id] || 'VIEW';
                 page.viewKeys.forEach((k) => nextPermsSet.add(k));
                 if (mode === 'EDIT') {
                     page.editKeys.forEach((k) => nextPermsSet.add(k));
@@ -1678,6 +1598,9 @@ export default function ManageUsers() {
                                                         </SelectItem>
                                                         <SelectItem value="ADMIN" className="font-semibold text-blue-700 dark:text-blue-300">
                                                             🛡️ ADMIN — Administrative access
+                                                        </SelectItem>
+                                                        <SelectItem value="HO" className="font-semibold">
+                                                            🏢 HEAD OFFICE — All projects, with the pages you assign
                                                         </SelectItem>
                                                         <SelectItem value="USER" className="font-semibold text-slate-700 dark:text-slate-300">
                                                             👤 USER — Standard user with custom permissions

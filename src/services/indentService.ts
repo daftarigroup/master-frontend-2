@@ -1,4 +1,5 @@
 import { apiClient, storeApi } from '@/lib/apiClient';
+import type { Paging } from '@/lib/serverPage';
 import { hasNoFirmAccess, normalizeFirmAccess } from '@/lib/firmAccess';
 import { uploadFile } from '@/lib/fetchers';
 
@@ -107,14 +108,85 @@ export async function uploadIndentAttachment(
 
 // ==================== FETCH FUNCTIONS ====================
 
+function mapIndentRow(r: any): IndentRecord {
+    return {
+        id: r.id,
+        indent_number: r.indent_number || '',
+        indenter_name: r.indenter_name || '',
+        product_name: r.product_name || '',
+        quantity: Number(r.quantity) || 0,
+        uom: r.uom || '',
+        attachment: r.attachment || '',
+        specifications: r.specifications || '',
+        area_of_use: r.area_of_use || '',
+        vendor_type: r.vendor_type || 'Pending',
+        indent_status: r.indent_status || '',
+        indent_type: r.indent_type || '',
+        no_day: Number(r.no_day) || 0,
+        planned1: r.planned1 || '',
+        actual1: r.actual1 || '',
+        firm_name: r.firm_name || '',
+        firm_id: r.firm_id,
+        firmName: r.firm_name || '',
+        firmNameMatch: r.firm_name || '',
+        approved_quantity: Number(r.approved_quantity) || 0,
+        timestamp: r.timestamp || '',
+        price: Number(r.price) || 0,
+        total_rate: Number(r.total_rate) || 0,
+        indent_approved_by: r.indent_approved_by || '',
+        approved_date: r.approved_date || '',
+        planned2: r.planned2 || '',
+        actual2: r.actual2 || '',
+        vendor_name: r.vendor_name || '',
+        negotiated_rate: Number(r.negotiated_rate) || 0,
+        planned3: r.planned3 || '',
+        actual3: r.actual3 || '',
+        attachment3: r.attachment3 || '',
+        comparative_analysis: r.comparative_analysis || '',
+        planned4: r.planned4 || '',
+        actual4: r.actual4 || '',
+        po_number: r.po_number || '',
+        po_date: r.po_date || '',
+        po_copy: r.po_copy || '',
+        planned5: r.planned5 || '',
+        actual5: r.actual5 || '',
+        transportation_include: r.transportation_include || '',
+        tax_extra: r.tax_extra || '',
+        credit_days: Number(r.credit_days) || 0,
+        remarks5: r.remarks5 || '',
+        status: r.status || '',
+        lifting_status: r.lifting_status || '',
+        po_qty: Number(r.po_qty) || 0,
+        received_quantity: Number(r.received_qty) || 0,
+        pending_qty: Number(r.pending_qty) || 0,
+        approved_vendor_name: r.approved_vendor_name || '',
+        pending_po_qty: r.pending_po_qty != null && r.pending_po_qty !== '' ? Number(r.pending_po_qty) : null,
+        pending_lift_qty: r.pending_lift_qty != null && r.pending_lift_qty !== '' ? Number(r.pending_lift_qty) : null,
+        po_requred: r.po_requred || '',
+        vendor1_rank: r.vendor1_rank || '',
+        vendor2_rank: r.vendor2_rank || '',
+        vendor3_rank: r.vendor3_rank || '',
+        indent_url: r.indent_url || '',
+        expected_req_date: r.expected_req_date || '',
+        group_head: r.group_head || '',
+        min_stock_qty: Number(r.min_stock_qty) || 0,
+        approved_rate: r.approved_rate || '',
+        approvedRate: Number(r.approved_rate) || 0,
+        rate: Number(r.approved_rate) || Number(r.rate1) || Number(r.vendor_rate) || Number(r.negotiated_rate) || Number(r.price) || 0,
+        rate1: Number(r.rate1) || 0,
+        rate2: Number(r.rate2) || 0,
+        rate3: Number(r.rate3) || 0,
+        vendor_rate: Number(r.vendor_rate) || 0,
+    } as IndentRecord;
+}
+
 /**
  * Fetch all indent records from REST API
  * @param permittedFirms Optional array of firm names/IDs to filter by
  */
 export async function fetchIndentRecords(
     permittedFirms?: string[],
-    options?: { cursor?: string; limit?: number }
-): Promise<IndentRecord[]> {
+    options?: { cursor?: string; limit?: number }, paging?: Paging): Promise<IndentRecord[]> {
     try {
         if (hasNoFirmAccess(permittedFirms)) return [];
         const firms = normalizeFirmAccess(permittedFirms);
@@ -137,78 +209,11 @@ export async function fetchIndentRecords(
             }
         }
 
-        const res: any = await apiClient.get('/store/entity/indent', { params });
+        const res: any = await apiClient.get('/store/entity/indent', { params: { ...params, ...paging?.params } });
+        if (paging) paging.total = Number(res.total) || 0;
         const records = res.data || [];
 
-        return records.map((r: any) => ({
-            id: r.id,
-            indent_number: r.indent_number || '',
-            indenter_name: r.indenter_name || '',
-            product_name: r.product_name || '',
-            quantity: Number(r.quantity) || 0,
-            uom: r.uom || '',
-            attachment: r.attachment || '',
-            specifications: r.specifications || '',
-            area_of_use: r.area_of_use || '',
-            vendor_type: r.vendor_type || 'Pending',
-            indent_status: r.indent_status || '',
-            indent_type: r.indent_type || '',
-            no_day: Number(r.no_day) || 0,
-            planned1: r.planned1 || '',
-            actual1: r.actual1 || '',
-            firm_name: r.firm_name || '',
-            firm_id: r.firm_id,
-            firmName: r.firm_name || '',
-            firmNameMatch: r.firm_name || '',
-            approved_quantity: Number(r.approved_quantity) || 0,
-            timestamp: r.timestamp || '',
-            price: Number(r.price) || 0,
-            total_rate: Number(r.total_rate) || 0,
-            indent_approved_by: r.indent_approved_by || '',
-            approved_date: r.approved_date || '',
-            planned2: r.planned2 || '',
-            actual2: r.actual2 || '',
-            vendor_name: r.vendor_name || '',
-            negotiated_rate: Number(r.negotiated_rate) || 0,
-            planned3: r.planned3 || '',
-            actual3: r.actual3 || '',
-            attachment3: r.attachment3 || '',
-            comparative_analysis: r.comparative_analysis || '',
-            planned4: r.planned4 || '',
-            actual4: r.actual4 || '',
-            po_number: r.po_number || '',
-            po_date: r.po_date || '',
-            po_copy: r.po_copy || '',
-            planned5: r.planned5 || '',
-            actual5: r.actual5 || '',
-            transportation_include: r.transportation_include || '',
-            tax_extra: r.tax_extra || '',
-            credit_days: Number(r.credit_days) || 0,
-            remarks5: r.remarks5 || '',
-            status: r.status || '',
-            lifting_status: r.lifting_status || '',
-            po_qty: Number(r.po_qty) || 0,
-            received_quantity: Number(r.received_qty) || 0,
-            pending_qty: Number(r.pending_qty) || 0,
-            approved_vendor_name: r.approved_vendor_name || '',
-            pending_po_qty: r.pending_po_qty != null && r.pending_po_qty !== '' ? Number(r.pending_po_qty) : null,
-            pending_lift_qty: r.pending_lift_qty != null && r.pending_lift_qty !== '' ? Number(r.pending_lift_qty) : null,
-            po_requred: r.po_requred || '',
-            vendor1_rank: r.vendor1_rank || '',
-            vendor2_rank: r.vendor2_rank || '',
-            vendor3_rank: r.vendor3_rank || '',
-            indent_url: r.indent_url || '',
-            expected_req_date: r.expected_req_date || '',
-            group_head: r.group_head || '',
-            min_stock_qty: Number(r.min_stock_qty) || 0,
-            approved_rate: r.approved_rate || '',
-            approvedRate: Number(r.approved_rate) || 0,
-            rate: Number(r.approved_rate) || Number(r.rate1) || Number(r.vendor_rate) || Number(r.negotiated_rate) || Number(r.price) || 0,
-            rate1: Number(r.rate1) || 0,
-            rate2: Number(r.rate2) || 0,
-            rate3: Number(r.rate3) || 0,
-            vendor_rate: Number(r.vendor_rate) || 0,
-        }));
+        return records.map(mapIndentRow);
     } catch (error) {
         console.error('Error fetching indent records:', error);
         throw error;
@@ -216,6 +221,35 @@ export async function fetchIndentRecords(
 }
 
 // ==================== UPDATE FUNCTIONS ====================
+
+/**
+ * One page of indents (server-side pagination and search).
+ * `filters` takes the API's column filters, e.g. { not_null__actual1: 'true' }.
+ */
+export async function fetchIndentPage(
+    permittedFirms: string[] | undefined,
+    filters: Record<string, string>,
+    request: { page: number; limit: number | 'all'; anyq?: string }
+): Promise<{ rows: IndentRecord[]; total: number }> {
+    if (hasNoFirmAccess(permittedFirms)) return { rows: [], total: 0 };
+    const firms = normalizeFirmAccess(permittedFirms);
+
+    const params: Record<string, any> = {
+        order: 'indent_number.desc',
+        with_count: 'true',
+        ...filters,
+        ...request,
+    };
+    if (firms) {
+        const ids = firms.filter(f => /^\d+$/.test(f)).map(Number);
+        const names = firms.filter(f => !/^\d+$/.test(f));
+        if (ids.length > 0) params['in__firm_id'] = ids.join(',');
+        else if (names.length > 0) params['in__firm_name'] = names.join(',');
+    }
+
+    const res: any = await apiClient.get('/store/entity/indent', { params });
+    return { rows: (res.data || []).map(mapIndentRow), total: Number(res.total) || 0 };
+}
 
 /**
  * Update indent record for Stage 1: Approval

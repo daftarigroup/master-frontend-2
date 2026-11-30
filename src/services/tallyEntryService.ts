@@ -1,4 +1,5 @@
 import { apiClient, storeApi } from '@/lib/apiClient';
+import type { Paging } from '@/lib/serverPage';
 import { hasNoFirmAccess, filterByFirmAccess } from '@/lib/firmAccess';
 
 /**
@@ -73,21 +74,31 @@ export interface TallyEntryRecord {
  * Fetch all tally entry records from REST API
  * @param permittedFirms Optional array of firm names/IDs to filter by
  */
-export async function fetchTallyEntryRecords(permittedFirms?: string[]): Promise<TallyEntryRecord[]> {
+export async function fetchTallyEntryRecords(permittedFirms?: string[], paging?: Paging): Promise<TallyEntryRecord[]> {
     try {
         if (hasNoFirmAccess(permittedFirms)) return [];
         const allowed = (permittedFirms || []).map((f) => String(f || '').trim()).filter(Boolean);
         const allowedIds = allowed.filter((v) => /^\d+$/.test(v)).map(Number);
 
         const tallyRes: any = await apiClient.get('/store/entity/tally_entry', {
-            params: { order: 'lift_number.desc', limit: 'all' },
+            params: { order: 'lift_number.desc', limit: 'all', ...paging?.params },
         });
-        const tallyData = tallyRes.data || [];
+        if (paging) paging.total = Number(tallyRes.total) || 0;
 
-        // Fetch additional details from store_in entity
-        const storeRes: any = await apiClient.get('/store/entity/store_in', {
-            params: { limit: 'all' },
-        });
+        // Store-in details: only for the lifts on this page when paging.
+        const lifts = paging
+            ? Array.from(new Set((tallyRes.data || []).map((r: any) => r.lift_number).filter(Boolean)))
+            : [];
+        const storeRes: any = paging && lifts.length === 0
+            ? { data: [] }
+            : await apiClient.get('/store/entity/store_in', {
+                params: {
+                    order: 'indent_no.desc',
+                    limit: 'all',
+                    ...(paging ? { in__lift_number: lifts.join(',') } : {}),
+                },
+            });
+        const tallyData = tallyRes.data || [];
         const storeData = storeRes.data || [];
 
         // Map store_in data with trimmed keys for matching

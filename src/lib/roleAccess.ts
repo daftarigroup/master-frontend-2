@@ -1,19 +1,22 @@
 import type { UserPermissions } from '@/types/sheets';
+import { hasPageAccess } from '@/lib/permissions';
 
 /**
  * Independent 3-tier role for the Checklist & Delegation module.
  * Deliberately separate from the legacy `administrate` boolean, which
  * continues to gate the Store module only.
  */
-export type ChecklistRole = 'SUPER_ADMIN' | 'ADMIN' | 'USER';
+export type ChecklistRole = 'SUPER_ADMIN' | 'ADMIN' | 'USER' | 'HO';
 
 export const hasChecklistRole = (
   user: UserPermissions | null | undefined,
   ...allowed: ChecklistRole[]
 ) => !!user?.role && allowed.includes(user.role as ChecklistRole);
 
+/** Runs the checklist: an admin, or anyone with EDIT ticked on Assign Task, Quick Task or Admin Approval. */
 export const isChecklistAdmin = (user: UserPermissions | null | undefined) =>
-  hasChecklistRole(user, 'SUPER_ADMIN', 'ADMIN');
+  hasChecklistRole(user, 'SUPER_ADMIN', 'ADMIN') ||
+  (['checklist_assign', 'checklist_quick', 'checklist_approval'] as const).some((page) => hasPageAccess(user, page, 'EDIT'));
 
 export const isChecklistSuperAdmin = (user: UserPermissions | null | undefined) =>
   hasChecklistRole(user, 'SUPER_ADMIN');
@@ -37,34 +40,15 @@ export const canDeletePage = (
   // Standard users are never allowed to delete, even if modify/edit is permitted
   if (role === 'USER') return false;
 
-  // Admin role or legacy administrate flag
-  if (role === 'ADMIN' || user.administrate === true) {
-    if (!pageId) return true;
-
-    // Resolve page_access to an object (it may arrive as a JSON string from the DB)
-    const rawPageAccess = user.page_access;
-    const pageAccessObj: Record<string, any> | null =
-      typeof rawPageAccess === 'string'
-        ? (() => { try { return JSON.parse(rawPageAccess); } catch { return null; } })()
-        : (rawPageAccess ?? null);
-
-    if (!pageAccessObj || Object.keys(pageAccessObj).length === 0) return true;
-
-    // Check if delete access is explicitly granted
-    const pageDeleteKey = `${pageId}_delete`;
-    if (pageAccessObj[pageDeleteKey] === true) return true;
-    if (pageAccessObj[pageDeleteKey] === false) return false;
-
-    const pageAcc = pageAccessObj[pageId];
-    if (typeof pageAcc === 'object' && pageAcc !== null && pageAcc.canDelete !== undefined) {
-      return pageAcc.canDelete === true;
-    }
-
-    // Global admin wildcard
-    if (pageAccessObj['ALL'] || pageAccessObj['all']) return true;
-
-    // If granular page_access exists but delete was not granted for this page
-    return false;
+  // Admin: only where the delete tick was given for that page
+  if (role === 'ADMIN') {
+    if (!pageId) return false;
+    const raw = user.page_access;
+    const access: Record<string, any> =
+      typeof raw === 'string'
+        ? (() => { try { return JSON.parse(raw); } catch { return {}; } })()
+        : (raw ?? {});
+    return access[`${pageId}_delete`] === true || access[pageId]?.canDelete === true;
   }
 
   return false;

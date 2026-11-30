@@ -512,7 +512,6 @@ export default function PcReportTable() {
       toast.success(`Status updated for PO ${selectedRow.poNumber} (${itemsToUpdate.length} items)`);
 
       setOpenDialog(false);
-      updateAll();
 
     } catch (err) {
       console.error('❌ Error in onSubmit:', err);
@@ -1408,7 +1407,6 @@ export default function PcReportTable() {
           toast.success(`Stage ${stageKey} deleted and reset successfully`);
           setDeleteTarget(null);
           setDeletedIds(prev => new Set([...prev, ...targetIds]));
-          updateAll(true);
         }}
       />
     </div>

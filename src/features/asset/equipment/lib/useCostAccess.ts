@@ -10,8 +10,8 @@ export function useCostAccess(): boolean {
   return hasPageAccess(user, 'asset_cost', 'VIEW', 'assetCost');
 }
 
-/** Whether to OFFER rate and cost-entry editing. The server (ADMIN / SUPER_ADMIN only) is the real check. */
+/** Whether to OFFER rate and cost-entry editing. The server (EDIT on Equipment Costs) is the real check. */
 export function useCostEdit(): boolean {
   const { user } = useAuth();
-  return user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  return hasPageAccess(user, 'asset_cost', 'EDIT', 'assetCost');
 }

@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import { useSheets } from '@/context/SheetsContext';
+import { useStoreBadgeData } from '@/hooks/useStoreBadgeData';
 import { usePlatform } from '../context/PlatformContext';
 import { filterByFirmAccess } from '@/lib/firmAccess';
 import { useSidebarBadgeCounts } from '../hooks/useSidebarBadgeCounts';
@@ -101,7 +101,7 @@ export const GlobalSidebar: React.FC = () => {
         { dependencies: [effectiveActiveSystemId, isMobile ? openMobile : null], scope: contentRef, revertOnUpdate: true }
     );
 
-    const { indentSheet, storeInSheet, issueSheet, paymentsSheet } = useSheets();
+    const { indentSheet, storeInSheet, issueSheet, paymentsSheet } = useStoreBadgeData();
 
     // Hybrid architecture: the active system section starts expanded;
     // other systems remain visible as collapsed sections in global mode.

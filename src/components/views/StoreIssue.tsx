@@ -657,7 +657,6 @@ export default () => {
             }
 
             fetchData(); // Refresh data
-            updateAll(true);
 
             form.reset({
                 constructorName: '',
@@ -736,7 +735,6 @@ export default () => {
                         userName={(user as any)?.name}
                         onCreated={() => {
                             fetchData();
-                            updateAll(true);
                         }}
                     />
                 ) : orderType === 'MAINTENANCE' ? (
@@ -747,7 +745,6 @@ export default () => {
                         userName={(user as any)?.name}
                         onCreated={() => {
                             fetchData();
-                            updateAll(true);
                         }}
                     />
                 ) : (

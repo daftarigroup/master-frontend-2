@@ -32,6 +32,7 @@ export const SYSTEM_PREFIXES: Record<string, string[]> = {
         'pc_report',
         'create_enquiry',
         'hod_',
+        'transport_',
         'tally_',
     ],
     master_settings: ['master_registry', 'manage_users', 'working_calendar', 'holidays'],
@@ -55,80 +56,32 @@ function hasSystemAccessDirect(
     systemId: string
 ): boolean {
     if (!user) return false;
+    if (user.role === 'SUPER_ADMIN') return true;
 
-    // Direct PMS access flag check
-    if (systemId === 'pms' && (user.pms_access === true || (user as any).pmsAccess === true)) {
-        return true;
-    }
-
-    // Super admin, admin or legacy administrate flag grants all systems
-    const isAdmin =
-        user.role === 'SUPER_ADMIN' ||
-        user.role === 'ADMIN' ||
-        user.administrate === true ||
-        String(user.administrate).toLowerCase() === 'true';
-    if (isAdmin) return true;
-
-    // 1. Check system_access JSON array or string
-    let sysAccess = user.system_access;
-    if (typeof sysAccess === 'string' && sysAccess.trim().startsWith('[')) {
-        try {
-            sysAccess = JSON.parse(sysAccess);
-        } catch {
-            // keep as string
-        }
-    }
-
-    if (sysAccess) {
-        if (typeof sysAccess === 'string' && (sysAccess === 'ALL' || sysAccess === 'all')) return true;
-        if (Array.isArray(sysAccess)) {
-            const normalizedTarget = systemId.toLowerCase().replace(/[-_]/g, '');
-            if (
-                sysAccess.includes('ALL') ||
-                sysAccess.includes('all') ||
-                sysAccess.includes(systemId) ||
-                sysAccess.some((s) => typeof s === 'string' && s.toLowerCase().replace(/[-_]/g, '') === normalizedTarget)
-            ) {
-                return true;
-            }
-        }
-    }
-
-    // 2. Grant system access if user has ANY active page within this system
     const prefixes = SYSTEM_PREFIXES[systemId] || [systemId + '_'];
+    return Object.entries(readPageAccess(user)).some(
+        ([pageId, raw]) => !!toMode(raw) && !pageId.endsWith('_delete') && prefixes.some((pfx) => pageId.startsWith(pfx))
+    );
+}
 
-    let pageAccess = user.page_access;
-    if (typeof pageAccess === 'string' && pageAccess.trim().startsWith('{')) {
+/** page_access as an object, whether the API sent JSON or a string. */
+function readPageAccess(user: UserPermissions): Record<string, unknown> {
+    let raw: unknown = user.page_access;
+    if (typeof raw === 'string') {
         try {
-            pageAccess = JSON.parse(pageAccess);
+            raw = JSON.parse(raw);
         } catch {
-            // keep as is
+            return {};
         }
     }
+    return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+}
 
-    if (pageAccess && typeof pageAccess === 'object') {
-        const pageAccessRecord = pageAccess as Record<string, unknown>;
-        const hasMatchingActivePage = Object.entries(pageAccessRecord).some(([pKey, rawVal]) => {
-            if (!rawVal || rawVal === 'NONE' || rawVal === 'none' || rawVal === false) return false;
-            const mode = typeof rawVal === 'object' && rawVal !== null
-                ? (rawVal as { mode?: unknown }).mode
-                : rawVal;
-            if (!mode || mode === 'NONE' || mode === 'none' || mode === false) return false;
-            return prefixes.some((pfx) => pKey.startsWith(pfx) || pKey === pfx);
-        });
-        if (hasMatchingActivePage) return true;
-    }
-
-    // 3. Check active permissions list against system prefix mapping
-    if (Array.isArray(user.permissions) && user.permissions.length > 0) {
-        const hasMatchingPerm = user.permissions.some((perm) => {
-            const mappedPageId = GATEKEY_TO_PAGE_ID[perm] || perm;
-            return prefixes.some((pfx) => mappedPageId.startsWith(pfx) || mappedPageId === pfx);
-        });
-        if (hasMatchingPerm) return true;
-    }
-
-    return false;
+function toMode(raw: unknown): 'VIEW' | 'EDIT' | null {
+    const value = typeof raw === 'object' && raw !== null ? (raw as { mode?: unknown }).mode : raw;
+    if (value === true) return 'EDIT';
+    const mode = String(value ?? '').toUpperCase();
+    return mode === 'EDIT' || mode === 'VIEW' ? mode : null;
 }
 
 /**
@@ -142,12 +95,10 @@ export function isSystemPermitted(
 ): boolean {
     if (!user) return false;
 
-    const isAdmin =
-        user.role === 'SUPER_ADMIN' ||
-        user.role === 'ADMIN' ||
-        user.administrate === true ||
-        String(user.administrate).toLowerCase() === 'true';
-    if (isAdmin) return true;
+    // Anyone who can log in may raise and follow queries
+    if (system.id === 'query') return true;
+
+    if (user.role === 'SUPER_ADMIN') return true;
 
     if (system.disabled) return false;
 
@@ -169,51 +120,10 @@ export function isSystemPermitted(
 }
 
 /**
- * Unified helper function to check page-level permissions across JSON and legacy boolean structures
+ * The one page check. SUPER_ADMIN has everything; everyone else (ADMIN included) has exactly the pages ticked in
+ * Manage Users, one tick per page. VIEW opens the page, EDIT is needed to change anything on it.
  */
-/**
- * Pages added later that are also open to anyone who already had an older key, so an existing user never
- * loses (or has to be re-granted) access to a screen that grew out of theirs.
- */
-/** Every key that used to open a screen now folded into Work Orders. */
-const WORK_ORDER_KEYS: Array<keyof UserPermissions> = [
-    'maintTasks',
-    'maintPlans',
-    'maintAssignTask',
-    'repairTasks',
-    'repairSentMachine',
-    'repairStoreIn',
-    'repairPayment',
-];
-const KEY_FALLBACKS: Partial<Record<string, Array<keyof UserPermissions>>> = {
-    assetDailyEntry: ['assetAll', 'maintDailyLog'],
-    // Work Logs replaced Daily Entry and the Daily Machine Log: anyone who had either keeps access
-    assetWorkLogs: ['assetDailyEntry', 'assetAll', 'maintDailyLog'],
-    // Documents grew out of the machine and Maintenance Records screens: anyone who could open those keeps access
-    assetDocuments: ['assetAll', 'maintRecords', 'maintMachines'],
-    // Maintenance Records and Assignment Status grew out of the machine screens
-    maintRecords: ['maintMachines'],
-    maintAssignments: ['maintMachines'],
-    assetDieselLedger: ['assetAll'],
-    assetOnboarding: ['assetAll'],
-    maintWorkOrders: WORK_ORDER_KEYS,
-    // repair-only users land on the dashboard after a redirect, so it opens for them too
-    maintDash: WORK_ORDER_KEYS,
-    maintReports: ['repairDailyReport', 'maintDailyReport'],
-};
-
 export function hasPageAccess(
-    user: UserPermissions | null | undefined,
-    pageId?: string,
-    requiredMode: 'VIEW' | 'EDIT' = 'VIEW',
-    legacyIdentifier?: keyof UserPermissions
-): boolean {
-    if (hasPageAccessDirect(user, pageId, requiredMode, legacyIdentifier)) return true;
-    const fallbacks = legacyIdentifier ? KEY_FALLBACKS[legacyIdentifier] : undefined;
-    return !!fallbacks?.some((fb) => hasPageAccessDirect(user, undefined, requiredMode, fb));
-}
-
-function hasPageAccessDirect(
     user: UserPermissions | null | undefined,
     pageId?: string,
     requiredMode: 'VIEW' | 'EDIT' = 'VIEW',
@@ -221,84 +131,19 @@ function hasPageAccessDirect(
 ): boolean {
     if (!user) return false;
 
-    // Super admin, admin or legacy administrate flag grants all permissions
-    const isAdmin =
-        user.role === 'SUPER_ADMIN' ||
-        user.role === 'ADMIN' ||
-        user.administrate === true ||
-        String(user.administrate).toLowerCase() === 'true';
-    if (isAdmin) return true;
-
-    // Users given PMS access before per-page PMS permissions existed keep every PMS page
-    if (legacyIdentifier?.startsWith('pms')) {
-        const hasPms = user.pms_access === true || (user as any).pmsAccess === true || String(user.system_access ?? '').includes('pms');
-        if (hasPms && !JSON.stringify(user.page_access ?? {}).includes('pms_')) return true;
+    // The Head Office section is decided by role alone, not by assignable page permissions
+    if (legacyIdentifier === ('headOffice' as keyof UserPermissions)) {
+        return user.role === 'HO' || user.role === 'SUPER_ADMIN';
     }
+    if (user.role === 'SUPER_ADMIN') return true;
 
-    // Resolve target pageId and canonical gateKey
-    const resolvedPageId = pageId || (legacyIdentifier ? (GATEKEY_TO_PAGE_ID[legacyIdentifier] || legacyIdentifier) : undefined);
-    const targetGateKey = legacyIdentifier || (resolvedPageId ? (PAGE_ID_TO_GATEKEY[resolvedPageId] as keyof UserPermissions) : undefined);
-
-    // 1. Check page_access JSON dictionary or string if available
-    let pageAccess = user.page_access;
-    if (typeof pageAccess === 'string' && pageAccess.trim().startsWith('{')) {
-        try {
-            pageAccess = JSON.parse(pageAccess);
-        } catch {
-            // keep as is
-        }
-    }
-
-    if (pageAccess) {
-        if (typeof pageAccess === 'string' && (pageAccess === 'ALL' || pageAccess === 'all')) return true;
-        if (typeof pageAccess === 'object') {
-            const pageAccessRecord = pageAccess as Record<string, unknown>;
-            const allMode = pageAccessRecord['ALL'] || pageAccessRecord['all'];
-            const directGateKeyMode = targetGateKey ? pageAccessRecord[targetGateKey] : undefined;
-            const rawMode = resolvedPageId
-                ? (pageAccessRecord[resolvedPageId] ?? directGateKeyMode ?? allMode)
-                : (directGateKeyMode ?? allMode);
-
-            if (rawMode === false || rawMode === 'NONE' || rawMode === 'none') {
-                return false;
-            }
-
-            const mode = typeof rawMode === 'object' && rawMode !== null
-                ? (rawMode as { mode?: unknown }).mode
-                : rawMode;
-
-            if (mode !== undefined && mode !== null && mode !== false && mode !== 'NONE' && mode !== 'none') {
-                const normalizedMode = String(mode).toUpperCase();
-                if (normalizedMode === 'EDIT' || mode === true || normalizedMode === 'TRUE') {
-                    if (requiredMode === 'EDIT' && String(user.modify_access).toUpperCase() === 'VIEW') {
-                        return false;
-                    }
-                    return true;
-                }
-                if (normalizedMode === 'VIEW') {
-                    return requiredMode === 'VIEW';
-                }
-            }
-        }
-    }
-
-    // 2. Check legacy boolean identifier or user permissions array
-    const checkKey = targetGateKey || (resolvedPageId as keyof UserPermissions | undefined);
-    if (checkKey) {
-        const val = user[checkKey];
-        const isGranted =
-            val === true ||
-            val === 'true' ||
-            val === 'TRUE' ||
-            (Array.isArray(user.permissions) && (user.permissions.includes(String(checkKey)) || (resolvedPageId && user.permissions.includes(resolvedPageId))));
-
-        if (isGranted) {
-            if (requiredMode === 'EDIT' && String(user.modify_access).toUpperCase() === 'VIEW') {
-                return false;
-            }
-            return true;
-        }
-    }
-
-    return false;
+    const id = (legacyIdentifier && GATEKEY_TO_PAGE_ID[legacyIdentifier]) || pageId || legacyIdentifier;
+    if (!id) return false;
+    const access = readPageAccess(user);
+    // "Store Issue: Asset / Maintenance" are variants of the one Store Issue screen, so either of them opens it
+    const ids = id === 'store_issue' ? ['store_issue', 'store_issue_asset', 'store_issue_maintenance'] : [id];
+    return ids.some((pid) => {
+        const mode = toMode(access[pid]);
+        return mode === 'EDIT' || (mode === 'VIEW' && requiredMode === 'VIEW');
+    });
 }

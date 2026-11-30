@@ -1,4 +1,5 @@
 import { storeApi, apiClient } from '@/lib/apiClient';
+import type { Paging } from '@/lib/serverPage';
 import { filterByFirmAccess } from '@/lib/firmAccess';
 
 export interface TechnicalApprovalIndent {
@@ -114,15 +115,17 @@ export async function fetchPendingTechnicalApprovals(permittedFirms?: string[]):
 /**
  * Fetch completed technical approvals (History tab)
  */
-export async function fetchCompletedTechnicalApprovals(permittedFirms?: string[]): Promise<TechnicalHistoryIndent[]> {
+export async function fetchCompletedTechnicalApprovals(permittedFirms?: string[], paging?: Paging): Promise<TechnicalHistoryIndent[]> {
     try {
         const res: any = await apiClient.get('/store/entity/indent', {
             params: {
                 order: 'indent_number.desc',
                 not_null__planned3: 'true',
                 limit: 'all',
+                ...paging?.params,
             },
         });
+        if (paging) paging.total = Number(res.total) || 0;
 
         const rows = (res.data || []) as any[];
 

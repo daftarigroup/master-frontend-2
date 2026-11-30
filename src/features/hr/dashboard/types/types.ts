@@ -187,4 +187,5 @@ export interface V3HrDashboardPayload {
   recruitmentByDesignation: V3HrRecruitmentRow[];
   salarySummary: V3HrSalarySummary;
   advanceSummary: V3HrAdvanceSummary;
+  upcomingBirthdays: { name: string; date: string; department?: string; daysLeft: number }[];
 }

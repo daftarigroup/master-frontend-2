@@ -1,5 +1,6 @@
 'use client';
 
+import { minutesAfter } from '../../_shared/shiftMinutes';
 import {
   IconAlertCircle,
   IconBell,
@@ -143,8 +144,11 @@ const deriveRecord = (r: AttendanceRecord, dateISO: string): DerivedRecord => {
   const startMins = toMins(shiftStart);
   const endMins = toMins(shiftEnd);
 
-  const lateMinutes = inMins > 0 && startMins > 0 && inMins > startMins ? inMins - startMins : 0;
-  const earlyOutMinutes = outMins > 0 && endMins > 0 && outMins < endMins ? endMins - outMins : 0;
+  const grace = (r.shift as { graceMinutes?: number } | null | undefined)?.graceMinutes ?? 0;
+  const lateBy = minutesAfter(inMins, startMins, startMins, endMins);
+  const lateMinutes = inMins >= 0 && startMins >= 0 && lateBy > grace ? lateBy : 0;
+  const earlyBy = minutesAfter(endMins, outMins, startMins, endMins);
+  const earlyOutMinutes = outMins >= 0 && endMins >= 0 && earlyBy > 0 ? earlyBy : 0;
 
   return {
     ...r,

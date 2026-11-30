@@ -23,6 +23,8 @@ import { Textarea } from '../ui/textarea';
 import { Calculator } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { useAuth } from '@/context/AuthContext';
+import { fetchPaged } from '@/lib/serverPage';
+import { useServerTable } from '@/hooks/useServerTable';
 import { useProject } from '@/context/ProjectContext';
 import { hasPageAccess } from '@/components/element/PermissionGuard';
 import Heading from '../element/Heading';
@@ -43,10 +45,27 @@ export default function ReauditData() {
     const [selectedItem, setSelectedItem] = useState<TallyEntryRecord | null>(null);
     const [openDialog, setOpenDialog] = useState(false);
 
+    // History: only the visible page comes from the server.
+    const history = useServerTable<TallyEntryRecord>(
+        (request) => fetchPaged(
+            effectivePermittedFirms || [],
+            { not_null__planned3: 'true', not_null__actual3: 'true' },
+            request,
+            (paging) => fetchTallyEntryRecords(effectivePermittedFirms || [], paging),
+        ),
+        [effectivePermittedFirms],
+    );
+
     const fetchData = async () => {
+        history.reload();
         setDataLoading(true);
         try {
-            const records = await fetchTallyEntryRecords(effectivePermittedFirms || []);
+            const { rows: records } = await fetchPaged(
+                effectivePermittedFirms || [],
+                { not_null__planned3: 'true', is_null__actual3: 'true' },
+                { page: 1, limit: 'all' },
+                (paging) => fetchTallyEntryRecords(effectivePermittedFirms || [], paging),
+            );
             setAllData(records);
         } catch (error) {
             console.error('Failed to fetch tally entry records:', error);
@@ -64,9 +83,7 @@ export default function ReauditData() {
         return allData.filter(i => i.planned3 && !i.actual3);
     }, [allData]);
 
-    const historyData = useMemo(() => {
-        return allData.filter(i => i.planned3 && i.actual3);
-    }, [allData]);
+    const historyData = history.rows;
 
     const canEditReaudit = hasPageAccess(user as any, 'audits', 'EDIT', 'reauditData');
 
@@ -289,7 +306,7 @@ export default function ReauditData() {
                         subtext="Process tally entries and manage status"
                         tabs
                         pendingCount={pendingData.length}
-                        historyCount={historyData.length}
+                        historyCount={history.total}
                     >
                         <Calculator size={50} className="text-primary" />
                     </Heading>
@@ -305,9 +322,10 @@ export default function ReauditData() {
                     <TabsContent value="history">
                         <DataTable
                             data={historyData}
+                            server={history.server}
                             columns={historyColumns}
                             searchFields={['indentNumber', 'productName', 'partyName', 'billNo', 'status1', 'firmNameMatch']}
-                            dataLoading={dataLoading}
+                            dataLoading={history.loading}
                         />
                     </TabsContent>
                 </Tabs>

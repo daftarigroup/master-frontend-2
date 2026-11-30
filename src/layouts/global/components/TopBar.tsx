@@ -1,7 +1,8 @@
 import React, { useMemo, useEffect, useRef } from 'react';
 import Logo from '@/components/element/Logo';
 import { useAuth } from '@/context/AuthContext';
-import { useSheets } from '@/context/SheetsContext';
+import { useAppData } from '@/context/SheetsContext';
+import { useStoreBadgeData } from '@/hooks/useStoreBadgeData';
 import { usePlatform } from '../context/PlatformContext';
 import { filterByFirmAccess } from '@/lib/firmAccess';
 import { cn } from '@/lib/utils';
@@ -49,8 +50,8 @@ import { AppLauncherOverlay } from './AppLauncherOverlay';
 export const TopBar: React.FC = () => {
     const { user, logout } = useAuth();
     const { selectedProject, selectProject, availableProjects, isAllProjects } = useProject();
-    const { updateAll, allLoading, indentSheet, storeInSheet, issueSheet, paymentsSheet } =
-        useSheets();
+    const { updateAll, allLoading } = useAppData();
+    const { indentSheet, storeInSheet, issueSheet, paymentsSheet } = useStoreBadgeData();
     const { activeSystemId, setActiveSystemId, isSearchOpen, setIsSearchOpen, setIsLauncherOpen } =
         usePlatform();
     const navigate = useNavigate();
@@ -58,7 +59,7 @@ export const TopBar: React.FC = () => {
 
     const canSelectAll = useMemo(() => {
         if (!user) return false;
-        if (user.administrate || user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') return true;
+        if (user.administrate || user.role === 'SUPER_ADMIN' || user.role === 'HO') return true;
         if (!user.firm_access || user.firm_access.length === 0 || user.firm_access.length > 1)
             return true;
         return false;

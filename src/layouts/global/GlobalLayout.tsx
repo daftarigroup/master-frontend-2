@@ -4,7 +4,6 @@ import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { TopBar } from './components/TopBar';
 import { GlobalSidebar } from './components/GlobalSidebar';
 import { RouteTransition } from './components/RouteTransition';
-import ViewOnlyGuard from '@/components/element/ViewOnlyGuard';
 import { PlatformProvider } from './context/PlatformContext';
 import { Toaster } from 'react-hot-toast';
 import { cn } from '@/lib/utils';
@@ -45,11 +44,9 @@ export const GlobalLayout: React.FC = () => {
                             )}
                         >
                             <main className="flex-1 flex flex-col min-h-0 p-4 md:p-6">
-                                <ViewOnlyGuard>
                                     <RouteTransition>
                                         <Outlet />
                                     </RouteTransition>
-                                </ViewOnlyGuard>
                             </main>
                         </SidebarInset>
                     </div>

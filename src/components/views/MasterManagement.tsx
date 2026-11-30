@@ -728,7 +728,6 @@ export default function MasterManagement() {
                 toast.success('Deleted');
                 setAllRecords(prev => prev.filter(r => !allIds.includes(r.id)));
                 await loadData();
-                updateAll();
             } else {
                 toast.error('Delete failed');
             }
@@ -744,7 +743,6 @@ export default function MasterManagement() {
             toast.success('Department removed');
             setAllRecords(prev => prev.filter(r => !targetIds.includes(r.id) && r.department !== deptName));
             await loadData();
-            updateAll();
         }
     };
 
@@ -792,7 +790,6 @@ export default function MasterManagement() {
                     setAllRecords(prev => prev.filter(r => !allIds.includes(r.id)));
                 }
                 await loadData();
-                updateAll();
             } else {
                 toast.error('Delete failed');
             }
@@ -813,7 +810,6 @@ export default function MasterManagement() {
             const res = await insertMasterData({ department: searchTermDept.trim() });
             if (res.success) {
                 toast.success(`Department "${searchTermDept}" added successfully!`);
-                updateAll();
                 formInstance.setValue(fieldName, searchTermDept.trim());
                 setSearchTermDept('');
             } else {
@@ -1325,7 +1321,6 @@ export default function MasterManagement() {
                 setEditingRecord(null);
                 setExistingInventoryId(null);
                 await loadData();
-                updateAll();
             }
             else { toast.error(res?.error?.message || res?.error?.details || 'Save failed. Please try again.'); }
         } finally {

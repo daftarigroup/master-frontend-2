@@ -433,7 +433,6 @@ export default function QuotationPage() {
             setTimeout(() => {
                 updatePoMasterSheet();
                 updateIndentSheet();
-                updateAll(true);
                 fetchLatestQuotationNumbers(); // Refresh history
             }, 1000);
         } catch (e) {

@@ -32,7 +32,7 @@ export function isAllowedFirm(firm: { id?: number | string | null; name?: string
 
 export function getUserPermittedFirms(user?: { role?: string; administrate?: boolean; firm_access?: string[] } | null): string[] | undefined {
     if (!user) return [];
-    const isAdmin = user.role === 'SUPER_ADMIN' || user.role === 'ADMIN' || user.administrate === true;
+    const isAdmin = user.role === 'SUPER_ADMIN' || user.role === 'HO' || user.administrate === true;
     if (isAdmin) return undefined; // undefined = all access granted
     return user.firm_access && user.firm_access.length > 0 ? user.firm_access : [];
 }

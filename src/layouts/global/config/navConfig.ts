@@ -143,7 +143,7 @@ export const NAV_CONFIG: SystemNavConfig[] = [
         items: [
           { name: 'Store Check', path: '/store/receipts/store-in', icon: CheckCircle2, gateKey: 'storeIn' },
           { name: 'HOD Check', path: '/store/receipts/hod-check', icon: UserCheck, gateKey: 'hodStoreApproval' },
-          { name: 'Transport Log Book', path: '/store/procurement/transport-log-book', icon: Truck, gateKey: 'ordersView', hidden: true },
+          { name: 'Transport Log Book', path: '/store/procurement/transport-log-book', icon: Truck, gateKey: 'transportLogBook', hidden: true },
           { name: 'Reject For GRN', path: '/store/receipts/grn-rejection', icon: FileX, gateKey: 'insteadOfQualityCheckInReceivedItem' },
           { name: 'Bill Not Received', path: '/store/receipts/bill-pending', icon: FileWarning, gateKey: 'billNotReceived' },
         ],
@@ -179,12 +179,12 @@ export const NAV_CONFIG: SystemNavConfig[] = [
         key: 'checklist_ops',
         title: 'Task Operations',
         items: [
-          { name: 'Dashboard', path: '/checklist/dashboard', icon: LayoutDashboard },
-          { name: 'Quick Task', path: '/checklist/quick-task', icon: PlusCircle },
-          { name: 'Assign Task', path: '/checklist/assign', icon: ClipboardList },
-          { name: 'Checklist Submission', path: '/checklist/submit/checklist', icon: CheckSquare },
-          { name: 'Delegation Submission', path: '/checklist/submit/delegation', icon: ClipboardCheck },
-          { name: 'Admin Approval', path: '/checklist/approval', icon: ShieldCheck },
+          { name: 'Dashboard', path: '/checklist/dashboard', icon: LayoutDashboard, gateKey: 'checklistDash' },
+          { name: 'Quick Task', path: '/checklist/quick-task', icon: PlusCircle, gateKey: 'checklistQuickTask' },
+          { name: 'Assign Task', path: '/checklist/assign', icon: ClipboardList, gateKey: 'checklistAssign' },
+          { name: 'Checklist Submission', path: '/checklist/submit/checklist', icon: CheckSquare, gateKey: 'checklistSubmitChecklist' },
+          { name: 'Delegation Submission', path: '/checklist/submit/delegation', icon: ClipboardCheck, gateKey: 'checklistSubmitDelegation' },
+          { name: 'Admin Approval', path: '/checklist/approval', icon: ShieldCheck, gateKey: 'checklistApproval' },
         ],
       },
     ],
@@ -216,6 +216,23 @@ export const NAV_CONFIG: SystemNavConfig[] = [
         items: [
           { name: 'Working Calendar', path: '/store/admin/working-calendar', icon: Clock, gateKey: 'workingCalendar' },
           { name: 'Holidays', path: '/store/admin/holidays', icon: CalendarOff, gateKey: 'holidays' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'query',
+    name: 'Query System',
+    icon: FileWarning,
+    accentClassName: 'purple',
+    dashboardPath: '/query/raise',
+    groups: [
+      {
+        key: 'query_main',
+        title: 'Queries',
+        items: [
+          { name: 'Raise Query', path: '/query/raise', icon: PlusCircle },
+          { name: 'Query Tracker', path: '/query/tracker', icon: ClipboardList },
         ],
       },
     ],
@@ -312,6 +329,13 @@ export const NAV_CONFIG: SystemNavConfig[] = [
     dashboardPath: '/hr/dashboard',
     groups: [
       {
+        key: 'hr_head_office',
+        title: 'Head Office',
+        items: [
+          { name: 'Head Office', path: '/hr/head-office', icon: Building2, gateKey: 'headOffice' },
+        ],
+      },
+      {
         key: 'hr_overview',
         title: 'Overview',
         items: [
@@ -324,7 +348,7 @@ export const NAV_CONFIG: SystemNavConfig[] = [
         items: [
           { name: 'Job Requisitions', path: '/hr/indent', icon: FilePlus, gateKey: 'hrIndent' },
           { name: 'Candidate Pipeline', path: '/hr/find-enquiry', icon: Users, gateKey: 'hrCandidate' },
-          { name: 'Social Postings', path: '/hr/social-site', icon: Send, gateKey: 'hrCandidate' },
+          { name: 'Social Postings', path: '/hr/social-site', icon: Send, gateKey: 'hrSocialSite' },
         ],
       },
       {
@@ -332,9 +356,9 @@ export const NAV_CONFIG: SystemNavConfig[] = [
         title: 'Employees & Operations',
         items: [
           { name: 'Employee Directory', path: '/hr/employee', icon: UserCheck, gateKey: 'hrEmployee' },
-          { name: 'Manpower Deployment', path: '/hr/deployment', icon: Briefcase, gateKey: 'hrEmployee' },
-          { name: 'After-Joining Work', path: '/hr/after-joining', icon: CheckCircle2, gateKey: 'hrEmployee' },
-          { name: 'After-Leaving Work', path: '/hr/after-leaving', icon: RotateCcw, gateKey: 'hrEmployee' },
+          { name: 'Manpower Deployment', path: '/hr/deployment', icon: Briefcase, gateKey: 'hrDeployment' },
+          { name: 'After-Joining Work', path: '/hr/after-joining', icon: CheckCircle2, gateKey: 'hrAfterJoining' },
+          { name: 'After-Leaving Work', path: '/hr/after-leaving', icon: RotateCcw, gateKey: 'hrAfterLeaving' },
           { name: 'Gate Pass', path: '/hr/gate-pass', icon: KeyRound, gateKey: 'hrGatePass' },
         ],
       },
@@ -342,7 +366,7 @@ export const NAV_CONFIG: SystemNavConfig[] = [
         key: 'hr_attendance',
         title: 'Attendance & Leaves',
         items: [
-          { name: 'Mark Attendance', path: '/hr/mark-attendance', icon: Camera, gateKey: 'hrAttendance' },
+          { name: 'Mark Attendance', path: '/hr/mark-attendance', icon: Camera, gateKey: 'hrMarkAttendance' },
           { name: 'Daily Attendance', path: '/hr/attendance', icon: Clock, gateKey: 'hrAttendance' },
           { name: 'Leave Management', path: '/hr/leave', icon: CalendarOff, gateKey: 'hrLeave' },
           { name: 'Company Calendar', path: '/hr/calendar', icon: ClipboardCheck, gateKey: 'hrCalendar' },
@@ -380,7 +404,7 @@ export const NAV_CONFIG: SystemNavConfig[] = [
           { name: 'Dashboard', path: '/asset/dashboard', icon: LayoutDashboard, gateKey: 'assetDash' },
           { name: 'All Assets', path: '/asset/assets', icon: Package, gateKey: 'assetAll' },
           { name: 'Onboarding', path: '/asset/onboarding', icon: PackageCheck, gateKey: 'assetOnboarding' },
-          { name: 'Equipment Master', path: '/asset/equipment', icon: Truck, gateKey: 'assetAll' },
+          { name: 'Equipment Master', path: '/asset/equipment', icon: Truck, gateKey: 'assetEquipment' },
           { name: 'Equipment Cost', path: '/asset/costs', icon: IndianRupee, gateKey: 'assetCost' },
           { name: 'Work Logs', path: '/asset/work-logs', icon: Fuel, gateKey: 'assetWorkLogs' },
           { name: 'Diesel Logs', path: '/asset/diesel-ledger', icon: Droplets, gateKey: 'assetDieselLedger' },
@@ -448,11 +472,12 @@ export const NAV_CONFIG: SystemNavConfig[] = [
  */
 export const getOrderedNavConfig = (config: SystemNavConfig[] = NAV_CONFIG): SystemNavConfig[] => {
   const globalSystem = config.filter((s) => s.id === 'global');
-  const activeSystems = config.filter((s) => !s.disabled && s.id !== 'master_settings' && s.id !== 'global');
+  const activeSystems = config.filter((s) => !s.disabled && s.id !== 'master_settings' && s.id !== 'query' && s.id !== 'global');
   const masterSettings = config.filter((s) => s.id === 'master_settings');
+  const querySystem = config.filter((s) => s.id === 'query');
   const disabledSystems = config.filter((s) => s.disabled);
 
-  return [...globalSystem, ...activeSystems, ...masterSettings, ...disabledSystems];
+  return [...globalSystem, ...activeSystems, ...masterSettings, ...querySystem, ...disabledSystems];
 };
 
 export const getSystemConfig = (systemId: string): SystemNavConfig | undefined =>
@@ -482,6 +507,7 @@ export const getSystemIdFromPath = (pathname: string): string => {
   if (pathname.startsWith('/asset')) return 'asset';
   if (pathname.startsWith('/maintenance') || pathname.startsWith('/maintenancepro') || pathname.startsWith('/repair')) return 'maintenance';
   if (pathname.startsWith('/pms')) return 'pms';
+  if (pathname.startsWith('/query')) return 'query';
 
   for (const system of NAV_CONFIG) {
     if (system.id === 'global') continue;

@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useAuth } from '@/context/AuthContext';
+import { fetchPaged } from '@/lib/serverPage';
+import { useServerTable } from '@/hooks/useServerTable';
 import {
     Dialog,
     DialogContent,
@@ -45,17 +47,34 @@ function formatDate(date: Date): string {
 export default function FullKiting() {
     const { user } = useAuth();
     const [pendingData, setPendingData] = useState<FullkittingRecord[]>([]);
-    const [historyData, setHistoryData] = useState<FullkittingRecord[]>([]);
     const [selectedIndent, setSelectedIndent] = useState<FullkittingRecord | null>(null);
     const [openDialog, setOpenDialog] = useState(false);
     const [dataLoading, setDataLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState<FullkittingRecord | null>(null);
 
+    // History: only the visible page comes from the server.
+    const history = useServerTable<FullkittingRecord>(
+        (request) => fetchPaged(
+            user?.firm_access || [],
+            { ilike__transporting_include: 'yes', not_null__actual: 'true' },
+            request,
+            (paging) => fetchFullkittingRecords(user?.firm_access || [], paging),
+        ),
+        [user?.firm_access],
+    );
+    const historyData = history.rows;
+
     const fetchData = async () => {
+        history.reload();
         try {
             setDataLoading(true);
-            const data = await fetchFullkittingRecords(user?.firm_access || []);
+            const { rows: data } = await fetchPaged(
+                user?.firm_access || [],
+                { ilike__transporting_include: 'yes', is_null__actual: 'true' },
+                { page: 1, limit: 'all' },
+                (paging) => fetchFullkittingRecords(user?.firm_access || [], paging),
+            );
 
             // Simple filter: only records where transportation is included
             const freightRecords = data.filter((item: FullkittingRecord) => item.transportingInclude?.toLowerCase() === 'yes');
@@ -72,8 +91,6 @@ export default function FullKiting() {
 
             // Pending: no actual date yet (freight details not filled)
             setPendingData(firmScopedData.filter(i => !i.actual));
-            // History: actual date set (freight details filled in FullKiting form)
-            setHistoryData(firmScopedData.filter(i => !!i.actual));
         } catch (error) {
             console.error('Error fetching fullkitting data:', error);
             toast.error('Failed to fetch data');
@@ -313,7 +330,7 @@ export default function FullKiting() {
                         subtext="Manage full kitting details"
                         tabs
                         pendingCount={pendingData.length}
-                        historyCount={historyData.length}
+                        historyCount={history.total}
                     >
                         <Truck size={50} className="text-primary" />
                     </Heading>
@@ -333,9 +350,10 @@ export default function FullKiting() {
                         <div className="p-5">
                             <DataTable
                                 data={historyData}
+                            server={history.server}
                                 columns={historyColumns}
                                 searchFields={['indentNumber', 'productName', 'vendorName', 'firmNameMatch', 'vehicleNumber', 'biltyNumber']}
-                                dataLoading={dataLoading}
+                                dataLoading={history.loading}
                             />
                         </div>
                     </TabsContent>
@@ -546,7 +564,6 @@ export default function FullKiting() {
                     await resetFullkittingStage(targetId);
                     toast.success(`Freight Payment for Indent ${indentNum} deleted and reset`);
                     setDeleteTarget(null);
-                    setHistoryData(prev => prev.filter(r => r.id !== targetId));
                     setPendingData(prev => [{ ...deleteTarget, actual: '' }, ...prev]);
                     await fetchData();
                 }}

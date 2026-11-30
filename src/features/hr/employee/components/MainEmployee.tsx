@@ -7,6 +7,7 @@ import {
   IconCalendar,
   IconClock,
   IconDroplet,
+  IconEdit,
   IconHistory,
   IconId,
   IconLayersIntersect,
@@ -251,10 +252,144 @@ const FireModal = ({
   );
 };
 
+const EDIT_FIELDS = [
+  { key: 'name', label: 'Name', type: 'text' },
+  { key: 'email', label: 'Email', type: 'email' },
+  { key: 'phone', label: 'Phone', type: 'tel' },
+  { key: 'designation', label: 'Designation', type: 'text' },
+  { key: 'joiningDate', label: 'Joining Date', type: 'date' },
+  { key: 'dob', label: 'Date of Birth', type: 'date' },
+  { key: 'workLocation', label: 'Work Location', type: 'text' },
+  { key: 'managerName', label: 'Manager', type: 'text' },
+  { key: 'bloodGroup', label: 'Blood Group', type: 'text' },
+  { key: 'shiftStart', label: 'Start Time', type: 'time' },
+  { key: 'shiftEnd', label: 'End Time', type: 'time' },
+] as const;
+
+type EditForm = Record<(typeof EDIT_FIELDS)[number]['key'] | 'departmentId' | 'timingType', string>;
+
+const EditModal = ({
+  emp,
+  departments,
+  onClose,
+  onConfirm,
+  loading,
+  error,
+}: {
+  emp: Employee;
+  departments: { id: string | number; name: string }[];
+  onClose: () => void;
+  onConfirm: (changes: Partial<EditForm>) => void;
+  loading: boolean;
+  error: boolean;
+}) => {
+  const [initial] = useState<EditForm>(() => ({
+    name: emp.name,
+    email: emp.email ?? '',
+    phone: emp.phone ?? '',
+    designation: emp.designation ?? '',
+    // slice keeps the stored calendar day for the date input
+    joiningDate: emp.joiningDate?.slice(0, 10) ?? '',
+    workLocation: emp.workLocation ?? '',
+    managerName: emp.managerName ?? '',
+    bloodGroup: emp.bloodGroup ?? '',
+    departmentId: emp.departmentId ?? '',
+    timingType: emp.timingType ?? '',
+    dob: emp.dob ?? '',
+    shiftStart: emp.shiftStart ?? '',
+    shiftEnd: emp.shiftEnd ?? '',
+  }));
+  const [form, setForm] = useState<EditForm>(initial);
+  const set = (key: keyof EditForm, value: string) => setForm((f) => ({ ...f, [key]: value }));
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    // Send only what changed, so untouched fields are never overwritten.
+    const changes = Object.fromEntries(
+      Object.entries(form).filter(([k, v]) => v !== initial[k as keyof EditForm])
+    ) as Partial<EditForm>;
+    if (Object.keys(changes).length === 0) onClose();
+    else onConfirm(changes);
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Edit Employee</DialogTitle>
+          <DialogDescription>{emp.name}</DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={submit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {EDIT_FIELDS.map((f) => (
+              <div key={f.key} className="space-y-1.5">
+                <Label htmlFor={`edit-${f.key}`}>{f.label}</Label>
+                <Input
+                  id={`edit-${f.key}`}
+                  type={f.type}
+                  required={f.key === 'name'}
+                  value={form[f.key]}
+                  onChange={(e) => set(f.key, e.target.value)}
+                />
+              </div>
+            ))}
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-department">Department</Label>
+              <select
+                id="edit-department"
+                value={form.departmentId}
+                onChange={(e) => set('departmentId', e.target.value)}
+                className="h-9 w-full rounded-md border border-border bg-background px-3 text-[13px] outline-none focus:border-primary"
+              >
+                {/* The API cannot clear a department, so the blank option only shows when none is set */}
+                {!initial.departmentId && <option value="">Select department</option>}
+                {departments.map((d) => (
+                  <option key={d.id} value={String(d.id)}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-timing">Employee Timing</Label>
+              <select
+                id="edit-timing"
+                value={form.timingType}
+                onChange={(e) => set('timingType', e.target.value)}
+                className="h-9 w-full rounded-md border border-border bg-background px-3 text-[13px] outline-none focus:border-primary"
+              >
+                <option value="">Not set</option>
+                <option value="Site">Site</option>
+                <option value="Office">Office</option>
+              </select>
+            </div>
+          </div>
+
+          {error && (
+            <p className="text-[12px] text-destructive">Couldn't save changes. Please try again.</p>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={loading || !form.name.trim()}>
+              {loading && <IconLoader2 className="h-3.5 w-3.5 animate-spin" />}
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 // ── Main Component ────────────────────────────────────────────────────────────
 
 const MainEmployee = () => {
   const user = useAppSelector(selectUser);
+  const canTerminate = (user?.role as string) !== 'HO';
   const {
     data: activeEmployees = [],
     isLoading: loadingActive,
@@ -292,6 +427,7 @@ const MainEmployee = () => {
   const [selected, setSelected] = useState<Employee | null>(null);
   const [fireTarget, setFireTarget] = useState<Employee | null>(null);
   const [assignTarget, setAssignTarget] = useState<Employee | null>(null);
+  const [editTarget, setEditTarget] = useState<Employee | null>(null);
   const [detailTab, setDetailTab] = useState<'info' | 'deployment'>('info');
 
   const loadingList = loadingActive || loadingLeaving || loadingStats || loadingDepartments;
@@ -351,6 +487,18 @@ const MainEmployee = () => {
       actAsTenantId: resolveActAsTenant(fireTarget.tenant, user?.tenantId),
     });
     setFireTarget(null);
+  };
+
+  const handleEdit = (data: Parameters<typeof updateMutation.mutate>[0]['data']) => {
+    if (!editTarget) return;
+    updateMutation.mutate(
+      {
+        id: editTarget.id,
+        data,
+        actAsTenantId: resolveActAsTenant(editTarget.tenant, user?.tenantId),
+      },
+      { onSuccess: () => setEditTarget(null) }
+    );
   };
 
   const handleAssignConfirm = async (payload: {
@@ -650,7 +798,19 @@ const MainEmployee = () => {
                       >
                         <td className="px-5 py-3.5" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center gap-1.5">
-                            {!isLeft ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateMutation.reset();
+                                setEditTarget(emp);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted px-2 py-1.5 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted/70"
+                              title="Edit employee details"
+                            >
+                              <IconEdit className="h-3 w-3" />
+                              Edit
+                            </button>
+                            {!isLeft && (
                               <>
                                 {!currentAssign && (
                                   <button
@@ -663,18 +823,18 @@ const MainEmployee = () => {
                                     Assign
                                   </button>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => setFireTarget(emp)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-destructive/40 bg-destructive/8 px-2 py-1.5 text-[11px] font-semibold text-destructive transition-colors hover:bg-destructive/15"
-                                  title="Initiate separation"
-                                >
-                                  <IconUserOff className="h-3 w-3" />
-                                  Fire
-                                </button>
+                                {canTerminate && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setFireTarget(emp)}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-destructive/40 bg-destructive/8 px-2 py-1.5 text-[11px] font-semibold text-destructive transition-colors hover:bg-destructive/15"
+                                    title="Initiate separation"
+                                  >
+                                    <IconUserOff className="h-3 w-3" />
+                                    Fire
+                                  </button>
+                                )}
                               </>
-                            ) : (
-                              <span className="text-[11px] text-muted-foreground">—</span>
                             )}
                           </div>
                         </td>
@@ -846,6 +1006,12 @@ const MainEmployee = () => {
                       />
                       <DetailRow icon={IconDroplet} label="Blood Group" value={selected.bloodGroup} />
                       <DetailRow icon={IconUser} label="Manager" value={selected.managerName} />
+                      {selected.dob && (
+                        <DetailRow icon={IconCalendar} label="Date of Birth" value={fmtDate(selected.dob)} />
+                      )}
+                      <DetailRow icon={IconClock} label="Employee Timing" value={selected.timingType} />
+                      <DetailRow icon={IconClock} label="Start Time" value={selected.shiftStart} />
+                      <DetailRow icon={IconClock} label="End Time" value={selected.shiftEnd} />
                       <DetailRow
                         icon={IconId}
                         label="Aadhaar Number"
@@ -973,6 +1139,17 @@ const MainEmployee = () => {
           )}
         </DialogContent>
       </Dialog>
+
+      {editTarget && (
+        <EditModal
+          emp={editTarget}
+          departments={allDepartments}
+          onClose={() => setEditTarget(null)}
+          onConfirm={handleEdit}
+          loading={updateMutation.isPending}
+          error={updateMutation.isError}
+        />
+      )}
 
       {fireTarget && (
         <FireModal

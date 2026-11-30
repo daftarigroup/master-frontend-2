@@ -19,6 +19,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel } from '../ui/form';
 import { Input } from '../ui/input';
 import { PuffLoader as Loader } from 'react-spinners';
 import { getPublicFileUrl } from '@/lib/utils';
+import { fetchPaged } from '@/lib/serverPage';
+import { useServerTable } from '@/hooks/useServerTable';
 import { Textarea } from '../ui/textarea';
 import { toast } from 'sonner';
 import { PackageCheck } from 'lucide-react';
@@ -64,15 +66,46 @@ export default () => {
     const { user } = useAuth();
     const [openDialog, setOpenDialog] = useState(false);
     const [tableData, setTableData] = useState<StoreOutTableData[]>([]);
-    const [historyData, setHistoryData] = useState<HistoryData[]>([]);
     const [selectedIndent, setSelectedIndent] = useState<StoreOutTableData | null>(null);
     const [rejecting, setRejecting] = useState(false);
     const [dataLoading, setDataLoading] = useState(true);
 
+    // History: only the visible page comes from the server.
+    const history = useServerTable<IndentRecord>(
+        (request) => fetchPaged(
+            user?.firm_access || [],
+            { indent_type: 'Store Out', any__: 'approved_date|indent_status:Rejected' },
+            request,
+            (paging) => fetchIndentRecords(user?.firm_access || [], undefined, paging),
+        ),
+        [user?.firm_access],
+    );
+
+    const historyData: HistoryData[] = history.rows.map(sheet => ({
+                    id: sheet.id,
+                    approvalDate: sheet.approved_date ? formatDate(new Date(sheet.approved_date)) : '',
+                    indentNo: sheet.indent_number,
+                    indenter: sheet.indenter_name,
+                    // department: sheet.department,
+                    product: sheet.product_name,
+                    date: formatDate(new Date(sheet.timestamp)),
+                    areaOfUse: sheet.area_of_use || '',
+                    quantity: sheet.approved_quantity || 0,
+                    requestedQuantity: sheet.quantity,
+                    uom: sheet.uom,
+                    issuedStatus: sheet.indent_status || 'Pending',
+    }));
+
     const fetchData = async () => {
+        history.reload();
         try {
             setDataLoading(true);
-            const data = await fetchIndentRecords();
+            const { rows: data } = await fetchPaged(
+                user?.firm_access || [],
+                { indent_type: 'Store Out', exclude__indent_status: 'Rejected' },
+                { page: 1, limit: 'all' },
+                (paging) => fetchIndentRecords(user?.firm_access || [], undefined, paging),
+            );
 
             // Filter by Project Name match using global utility
             const filteredByFirm = filterByFirmAccess(data, user?.firm_access || [], {
@@ -105,28 +138,6 @@ export default () => {
 
             setTableData(pending);
 
-            // History: Approved or Rejected
-            const history = filteredByFirm
-                .filter(sheet =>
-                    sheet.indent_type === 'Store Out' &&
-                    (sheet.approved_date || sheet.indent_status === 'Rejected')
-                )
-                .map(sheet => ({
-                    id: sheet.id,
-                    approvalDate: sheet.approved_date ? formatDate(new Date(sheet.approved_date)) : '',
-                    indentNo: sheet.indent_number,
-                    indenter: sheet.indenter_name,
-                    // department: sheet.department,
-                    product: sheet.product_name,
-                    date: formatDate(new Date(sheet.timestamp)),
-                    areaOfUse: sheet.area_of_use || '',
-                    quantity: sheet.approved_quantity || 0,
-                    requestedQuantity: sheet.quantity,
-                    uom: sheet.uom,
-                    issuedStatus: sheet.indent_status || 'Pending',
-                }));
-
-            setHistoryData(history);
 
         } catch (error) {
             console.error("Error fetching store out data:", error);
@@ -314,7 +325,7 @@ export default () => {
                     subtext="Approve store out requests"
                     tabs
                     pendingCount={tableData.length}
-                    historyCount={historyData.length}
+                    historyCount={history.total}
                 >
                     <PackageCheck size={50} className="text-primary" />
                 </Heading>
@@ -329,9 +340,10 @@ export default () => {
                 <TabsContent value="history">
                     <DataTable
                         data={historyData}
+                            server={history.server}
                         columns={historyColumns}
                         searchFields={['product', 'indenter']}
-                        dataLoading={dataLoading}
+                        dataLoading={history.loading}
                     />
                 </TabsContent>
             </Tabs>

@@ -1020,6 +1020,10 @@ function DirectJoiningModal({ onClose }: { onClose: () => void }) {
     companyName: '',
     joiningPlace: '',
     attendanceMode: '',
+    timingType: '',
+    dob: '',
+    shiftStart: '',
+    shiftEnd: '',
     // Compensation
     offeredCTC: '',
     monthlySalary: '',
@@ -1118,6 +1122,10 @@ function DirectJoiningModal({ onClose }: { onClose: () => void }) {
     if (form.companyName) payload.companyName = form.companyName;
     if (form.joiningPlace) payload.joiningPlace = form.joiningPlace;
     if (form.attendanceMode) payload.attendanceMode = form.attendanceMode;
+    if (form.timingType) payload.timingType = form.timingType;
+    if (form.dob) payload.dob = form.dob;
+    if (form.shiftStart) payload.shiftStart = form.shiftStart;
+    if (form.shiftEnd) payload.shiftEnd = form.shiftEnd;
     if (form.offeredCTC) payload.offeredCTC = form.offeredCTC;
     if (form.monthlySalary) payload.monthlySalary = Number(form.monthlySalary);
     if (form.probationMonths) payload.probationMonths = Number(form.probationMonths);
@@ -1496,6 +1504,26 @@ function DirectJoiningModal({ onClose }: { onClose: () => void }) {
                   ))}
                 </StyledSelect>
               </div>
+              <div>
+                <FieldLabel htmlFor="dj-timing-type">Employee Timing</FieldLabel>
+                <StyledSelect id="dj-timing-type" value={form.timingType} onChange={set('timingType')}>
+                  <option value="">Select timing…</option>
+                  <option value="Site">Site</option>
+                  <option value="Office">Office</option>
+                </StyledSelect>
+              </div>
+              <div>
+                <FieldLabel htmlFor="dj-dob">Date of Birth</FieldLabel>
+                <StyledInput id="dj-dob" type="date" value={form.dob} onChange={set('dob')} />
+              </div>
+              <div>
+                <FieldLabel htmlFor="dj-shift-start">Start Time</FieldLabel>
+                <StyledInput id="dj-shift-start" type="time" value={form.shiftStart} onChange={set('shiftStart')} />
+              </div>
+              <div>
+                <FieldLabel htmlFor="dj-shift-end">End Time</FieldLabel>
+                <StyledInput id="dj-shift-end" type="time" value={form.shiftEnd} onChange={set('shiftEnd')} />
+              </div>
             </div>
 
             {/* Section: Compensation */}
@@ -1827,6 +1855,10 @@ interface ImportPreviewRow {
   bankAccount: string;
   ifscCode: string;
   monthlySalary: string;
+  timingType: string;
+  shiftStart: string;
+  shiftEnd: string;
+  dob: string;
 }
 
 const IMPORT_TEMPLATE_HEADERS = [
@@ -1843,6 +1875,10 @@ const IMPORT_TEMPLATE_HEADERS = [
   'Bank Account',
   'IFSC Code',
   'Monthly Salary',
+  'Employee Timing',
+  'Start Time',
+  'End Time',
+  'Date of Birth',
 ] as const;
 
 const IMPORT_CHUNK_SIZE = 150;
@@ -1890,6 +1926,29 @@ function parseImportDate(raw: unknown): { iso: string; display: string } | null 
   const yyyymm = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (yyyymm) return { iso: s, display: `${yyyymm[3]}/${yyyymm[2]}/${yyyymm[1]}` };
   return null;
+}
+
+// Accepts "09:30", "9:30 AM", or an Excel time cell. Returns '' for blank and null if unreadable.
+function parseImportTime(raw: unknown): string | null {
+  if (raw == null || raw === '') return '';
+  const pad = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  if (raw instanceof Date) {
+    const d = new Date(raw.getTime() + 30_000); // round to the nearest minute
+    return pad(d.getHours(), d.getMinutes());
+  }
+  if (typeof raw === 'number') {
+    const mins = Math.round((raw % 1) * 1440) % 1440;
+    return pad(Math.floor(mins / 60), mins % 60);
+  }
+  const m = raw.toString().trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]m)?$/i);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2]);
+  if (m[3]) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (m[3].toLowerCase() === 'pm' ? 12 : 0);
+  }
+  return h > 23 || min > 59 ? null : pad(h, min);
 }
 
 function cell(row: Record<string, unknown>, key: string): string {
@@ -2135,6 +2194,24 @@ function EmployeeImportModal({ onClose }: { onClose: () => void }) {
               errors.push(`Invalid Monthly Salary "${monthlySalary}"`);
             }
 
+            const timingRaw = cell(row, 'Employee Timing');
+            const timingType =
+              ['Site', 'Office'].find((t) => t.toLowerCase() === timingRaw.toLowerCase()) ?? timingRaw;
+            if (timingRaw && timingType !== 'Site' && timingType !== 'Office') {
+              errors.push(`Invalid Employee Timing "${timingRaw}" — use Site or Office`);
+            }
+
+            const shiftStart = parseImportTime(row['Start Time']);
+            if (shiftStart === null) errors.push('Invalid Start Time — use HH:MM, e.g. 09:00');
+            const shiftEnd = parseImportTime(row['End Time']);
+            if (shiftEnd === null) errors.push('Invalid End Time — use HH:MM, e.g. 18:00');
+
+            const rawDob = row['Date of Birth'];
+            const dob = rawDob != null && rawDob !== '' ? parseImportDate(rawDob) : null;
+            if (rawDob != null && rawDob !== '' && !dob) {
+              errors.push(`Invalid Date of Birth "${rawDob}" — use dd/mm/yyyy`);
+            }
+
             if (email) {
               const key = email.toLowerCase();
               const firstSeenAt = seenEmails.get(key);
@@ -2181,6 +2258,10 @@ function EmployeeImportModal({ onClose }: { onClose: () => void }) {
               bankAccount: cell(row, 'Bank Account'),
               ifscCode: cell(row, 'IFSC Code'),
               monthlySalary,
+              timingType,
+              shiftStart: shiftStart ?? '',
+              shiftEnd: shiftEnd ?? '',
+              dob: dob?.iso ?? '',
             };
           });
 
@@ -2231,6 +2312,10 @@ function EmployeeImportModal({ onClose }: { onClose: () => void }) {
         `${100000000000 + i}`,
         'SBIN0001234',
         `${25000 + i * 1000}`,
+        i % 2 === 0 ? 'Office' : 'Site',
+        i % 2 === 0 ? '10:00' : '09:00',
+        i % 2 === 0 ? '19:00' : '18:00',
+        `${day}/05/1995`,
       ];
     });
     downloadCsv('employee_import_template.csv', [[...IMPORT_TEMPLATE_HEADERS], ...examples]);
@@ -2271,6 +2356,10 @@ function EmployeeImportModal({ onClose }: { onClose: () => void }) {
     bankAccount: r.bankAccount || undefined,
     ifscCode: r.ifscCode || undefined,
     monthlySalary: r.monthlySalary ? Number(r.monthlySalary) : undefined,
+    timingType: (r.timingType as 'Site' | 'Office') || undefined,
+    shiftStart: r.shiftStart || undefined,
+    shiftEnd: r.shiftEnd || undefined,
+    dob: r.dob || undefined,
     ...(confirmAccountLinkOverwrite ? { confirmAccountLinkOverwrite: true } : {}),
   });
 
@@ -2541,6 +2630,10 @@ function EmployeeImportModal({ onClose }: { onClose: () => void }) {
                       ['Bank Account', 'Optional.'],
                       ['IFSC Code', 'Optional.'],
                       ['Monthly Salary', 'Optional. Numbers only, no currency symbol or commas.'],
+                      ['Employee Timing', 'Optional. Site or Office.'],
+                      ['Start Time', 'Optional. HH:MM, e.g. 09:00.'],
+                      ['End Time', 'Optional. HH:MM, e.g. 18:00.'],
+                      ['Date of Birth', 'Optional. dd/mm/yyyy.'],
                     ].map(([col, note]) => (
                       <tr key={col}>
                         <td

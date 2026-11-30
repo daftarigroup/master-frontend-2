@@ -735,7 +735,6 @@ export default function IssueData() {
             form.reset();
             setSelectedIssue(null);
             await fetchData();
-            updateAll(true);
         } catch (err) {
             console.error('Error updating approval', err);
             toast.error('Failed to update issue');
@@ -982,7 +981,6 @@ export default function IssueData() {
                     setDeleteTarget(null);
                     setAllData(prev => prev.filter(r => r.id !== targetId));
                     await fetchData();
-                    updateAll(true);
                 }}
             />
         </div>

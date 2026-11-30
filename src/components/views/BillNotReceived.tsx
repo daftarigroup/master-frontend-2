@@ -20,12 +20,13 @@ import { PuffLoader as Loader } from 'react-spinners';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import {
-    fetchStoreInRecords,
+    fetchStoreInPage,
     updateStoreInBillStatus,
     uploadBillCopyBillNotReceived,
     resetStoreInStage,
     type StoreInRecord,
 } from '@/services/storeInService';
+import { useServerTable } from '@/hooks/useServerTable';
 import { Truck, Trash } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { useAuth } from '@/context/AuthContext';
@@ -94,10 +95,17 @@ export default () => {
     const [dataLoading, setDataLoading] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState<RecieveItemsData | null>(null);
 
+    // History: only the visible page comes from the server.
+    const history = useServerTable<StoreInRecord>(
+        (request) => fetchStoreInPage(effectivePermittedFirms, { not_null__planned11: 'true', not_null__actual11: 'true' }, { ...request }),
+        [effectivePermittedFirms],
+    );
+
     const fetchAllData = async () => {
+        history.reload();
         setDataLoading(true);
         try {
-            const records = await fetchStoreInRecords(effectivePermittedFirms);
+            const { rows: records } = await fetchStoreInPage(effectivePermittedFirms, { is_null__actual11: 'true' }, { page: 1, limit: 'all' });
             setAllData(records);
         } catch (error) {
             console.error('Failed to fetch store-in records:', error);
@@ -160,11 +168,11 @@ export default () => {
         );
 
         setHistoryData(
-            filteredByFirm
+            history.rows
                 .filter((i) => i.planned11 !== '' && i.actual11 !== '')
                 .map(mapItem)
         );
-    }, [allData, user?.username, effectivePermittedFirms]);
+    }, [allData, user?.username, effectivePermittedFirms, history.rows]);
 
 
     useEffect(() => {
@@ -443,7 +451,7 @@ export default () => {
                         subtext="Receive items from purchase orders"
                         tabs
                         pendingCount={tableData.length}
-                        historyCount={historyData.length}
+                        historyCount={history.total}
                     >
                         <Truck size={50} className="text-primary" />
                     </Heading>
@@ -478,6 +486,7 @@ export default () => {
                     <TabsContent value="history">
                         <DataTable
                             data={historyData}
+                            server={history.server}
                             columns={historyColumns}
                             searchFields={[
                                 'liftNumber',
@@ -486,7 +495,7 @@ export default () => {
                                 'productName',
                                 'billStatus',
                             ]}
-                            dataLoading={dataLoading}
+                            dataLoading={history.loading}
                         />
                     </TabsContent>
 

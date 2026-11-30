@@ -42,7 +42,7 @@ export const SelectProject: React.FC = () => {
     // Determine if user can see "All Projects"
     const canSelectAll = useMemo(() => {
         if (!user) return false;
-        if (user.administrate || user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') return true;
+        if (user.administrate || user.role === 'SUPER_ADMIN' || user.role === 'HO') return true;
         if (!user.firm_access || user.firm_access.length === 0 || user.firm_access.length > 1) return true;
         return false;
     }, [user]);

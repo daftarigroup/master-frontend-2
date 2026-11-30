@@ -297,7 +297,9 @@ export default function SubmitAttendanceTab({ employees }: Props) {
           </div>
         ) : todayPunches.length === 0 ? (
           <p className="py-6 text-center text-[12px] text-muted-foreground">
-            No attendance marked yet today.
+            {localStorage.getItem('token') || localStorage.getItem('checklistToken')
+              ? 'No attendance marked yet today.'
+              : 'Log in to see your attendance.'}
           </p>
         ) : (
           <div className="max-h-[520px] space-y-2 overflow-y-auto">

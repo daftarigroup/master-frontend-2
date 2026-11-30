@@ -1,5 +1,7 @@
 'use client';
 
+import { usePageEdit } from '@/hooks/usePageEdit';
+import { minutesAfter } from '../../_shared/shiftMinutes';
 import {
   IconAlertCircle,
   IconBriefcase,
@@ -265,8 +267,17 @@ const derive = (
 
   return {
     effectiveStatus,
-    lateMinutes: inMins > 0 && startMins > 0 && inMins > startMins ? inMins - startMins : 0,
-    earlyOutMinutes: outMins > 0 && endMins > 0 && outMins < endMins ? endMins - outMins : 0,
+    lateMinutes:
+      inMins >= 0 &&
+      startMins >= 0 &&
+      minutesAfter(inMins, startMins, startMins, endMins) >
+        ((shift as { graceMinutes?: number } | null)?.graceMinutes ?? 0)
+        ? minutesAfter(inMins, startMins, startMins, endMins)
+        : 0,
+    earlyOutMinutes:
+      outMins >= 0 && endMins >= 0
+        ? Math.max(0, minutesAfter(endMins, outMins, startMins, endMins))
+        : 0,
     isPunchMis: heuristicPunchMis || !!claim,
     resolvedShift: shift,
   };
@@ -1006,7 +1017,10 @@ const EditReviewDialog: React.FC<RejectDialogProps> = ({ claim, onClose }) => {
 const ClaimsTab: React.FC<{ employees: EmployeeMeta[] }> = ({ employees }) => {
   const userRole = useAppSelector(selectUserRole);
   const user = useAppSelector(selectUser);
-  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPERADMIN';
+  const canEditPage = usePageEdit('hr_attendance');
+  const isAdmin =
+    canEditPage ||
+    userRole === 'ADMIN' || userRole === 'SUPERADMIN';
   // A non-admin account with no HRFMS employee link has no attendance record
   // to raise a claim against.
   const canRaiseClaim = isAdmin || !!user?.employeeId;
@@ -1267,7 +1281,9 @@ export const MainEmployeeAttendance = () => {
   const currentUserRole = useAppSelector(selectUserRole);
   const currentUser = useAppSelector(selectUser);
   const roleUpper = String(currentUserRole || '').toUpperCase().replace(/[^A-Z]/g, '');
+  const canEditPage1 = usePageEdit('hr_attendance');
   const isAdmin =
+    canEditPage1 ||
     !currentUser?.employeeId ||
     roleUpper.includes('ADMIN') ||
     roleUpper.includes('SUPER') ||

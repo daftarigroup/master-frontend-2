@@ -148,7 +148,7 @@ export default function MakePayment() {
     const { user } = useAuth();
     const { effectivePermittedFirms } = useProject();
     // Grab context updaters so global sheets and sidebar badges reflect payment status immediately
-    const { updatePaymentsSheet, updateAll: updateGlobalSheets } = useSheets();
+    const { updatePaymentsSheet } = useSheets();
     const [paymentsLoading, setPaymentsLoading] = useState(false);
     const [paymentsSheet, setPaymentsSheet] = useState<PaymentsRecord[]>([]);
     const [paymentHistoryLoading, setPaymentHistoryLoading] = useState(false);
@@ -156,7 +156,6 @@ export default function MakePayment() {
     const [reloadKey, setReloadKey] = useState(0);
     const updateAll = () => {
         setReloadKey(k => k + 1);
-        updateGlobalSheets(true);
     };
     const [pendingData, setPendingData] = useState<DisplayPayment[]>([]);
     const [historyData, setHistoryData] = useState<DisplayPaymentHistory[]>([]);

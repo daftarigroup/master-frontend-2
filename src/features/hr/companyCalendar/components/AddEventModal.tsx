@@ -11,7 +11,7 @@ import {
 import { HrModal, HrButton } from '@/features/hr/_shared/components';
 import { toast } from 'sonner';
 
-export type CalendarEventType = 'holiday' | 'event' | 'celebration' | 'meeting';
+export type CalendarEventType = 'holiday' | 'event' | 'celebration' | 'meeting' | 'birthday' | 'joining';
 
 export interface CalendarEvent {
   id: string | number;

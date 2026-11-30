@@ -80,8 +80,8 @@ export async function fetchPaymentHistory(permittedFirms?: string[]): Promise<Pa
         const firms = normalizeFirmAccess(permittedFirms);
 
         const params: Record<string, any> = {
-            payment_done: true,
-            order: 'actual.desc',
+            // same params as fetchPayments, so both share one request
+            order: 'timestamp.desc',
             limit: 'all',
         };
 
@@ -98,7 +98,9 @@ export async function fetchPaymentHistory(permittedFirms?: string[]): Promise<Pa
         }
 
         const res: any = await apiClient.get('/store/entity/payments', { params });
-        const data = res?.data || [];
+        const data = (res?.data || [])
+            .filter((h: any) => h.payment_done)
+            .sort((a: any, b: any) => String(b.actual || '').localeCompare(String(a.actual || '')));
 
         return data.map((h: any) => ({
             timestamp: h.actual || h.timestamp || '',

@@ -273,21 +273,9 @@ export const fetchAttendancePunches = async (filters?: {
   employeeId?: string;
   date?: string;
 }): Promise<AttendancePunch[]> => {
-  const hasToken = !!(localStorage.getItem('token') || localStorage.getItem('checklistToken'));
-  let res;
-  if (!hasToken) {
-    res = await api.get('/public/attendance/punches', { params: filters });
-  } else {
-    try {
-      res = await api.get('/hrfms/attendance/punches', { params: filters });
-    } catch (err: any) {
-      if (err?.response?.status === 401 || err?.response?.status === 403) {
-        res = await api.get('/public/attendance/punches', { params: filters });
-      } else {
-        throw err;
-      }
-    }
-  }
+  // Without a login there is nothing to show; with one the server returns only what this person may see.
+  if (!(localStorage.getItem('token') || localStorage.getItem('checklistToken'))) return [];
+  const res = await api.get('/hrfms/attendance/punches', { params: filters });
   return res.data.data ?? [];
 };
 

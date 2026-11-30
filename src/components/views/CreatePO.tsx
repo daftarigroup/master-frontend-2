@@ -1348,7 +1348,6 @@ const CreatePO = () => {
 
             // Refresh data using loadData()
             await loadData();
-            updateAll(true);
 
             // Fetch latest sequence number for the next entry
             try {

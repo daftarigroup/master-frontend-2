@@ -59,9 +59,7 @@ export default () => {
         const kinds: IssueKind[] = ['MATERIAL'];
         if (
             hasPageAccess(user, 'store_issue_maintenance', 'EDIT', 'storeIssueMaintenance') ||
-            hasPageAccess(user, 'store_issue_return', 'EDIT', 'storeIssueReturn') ||
-            user?.role === 'ADMIN' ||
-            user?.role === 'SUPER_ADMIN'
+            hasPageAccess(user, 'store_issue_return', 'EDIT', 'storeIssueReturn')
         ) {
             kinds.push('MAINTENANCE');
         }
@@ -213,7 +211,6 @@ export default () => {
             toast.success(`${rows.length} item(s) returned successfully`);
 
             fetchData();
-            updateAll(true);
 
             form.reset({
                 returnDate: todayStr(),
@@ -256,7 +253,6 @@ export default () => {
                         initialIssueId={linkedIssueId}
                         onSuccess={() => {
                             fetchData();
-                            updateAll(true);
                         }}
                     />
                 ) : (

@@ -5,13 +5,14 @@ import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-    fetchStoreInRecords,
+    fetchStoreInPage,
     fetchDirectRecords,
     updateStoreInHodApproval,
     createPaymentEntry,
     resetStoreInStage,
     type StoreInRecord,
 } from '@/services/storeInService';
+import { useServerTable } from '@/hooks/useServerTable';
 import { storeApi } from '@/lib/apiClient';
 import { createTallyEntryRecord } from '@/services/tallyEntryService';
 import { useSheets } from '@/context/SheetsContext';
@@ -121,10 +122,17 @@ export default () => {
         },
     });
 
+    // History: only the visible page comes from the server.
+    const history = useServerTable<StoreInRecord>(
+        (request) => fetchStoreInPage(effectivePermittedFirms, { not_null__hod_planned: 'true', not_null__hod_actual: 'true' }, { ...request }),
+        [effectivePermittedFirms],
+    );
+
     const fetchAllData = async () => {
+        history.reload();
         setDataLoading(true);
         try {
-            const records = await fetchStoreInRecords(effectivePermittedFirms);
+            const { rows: records } = await fetchStoreInPage(effectivePermittedFirms, { is_null__hod_actual: 'true' }, { page: 1, limit: 'all' });
             setStoreInRecords(records);
         } catch (error) {
             console.error('Failed to fetch store-in records:', error);
@@ -190,7 +198,7 @@ export default () => {
         );
 
         setHistoryData(
-            filteredByFirm
+            history.rows
                 .filter((i) => i.plannedHod !== '' && i.actualHod !== '')
                 .map((i) => ({
                     id: i.id || 0,
@@ -205,7 +213,7 @@ export default () => {
                     firmNameMatch: i.firmNameMatch || '',
                 }))
         );
-    }, [storeInRecords, user.firmNameMatch]);
+    }, [storeInRecords, user.firmNameMatch, history.rows]);
 
     async function onSubmit(values: FormValues) {
         if (!selectedItem || isSubmitting) return;
@@ -290,7 +298,6 @@ export default () => {
             fetchAllData();
             updateTallyEntrySheet(true);
             updatePaymentsSheet(true);
-            updateAll(true);
         } catch (error: any) {
             console.error('Error in onSubmit:', error);
             // Catch trigger-specific errors (like the 42703 column error)
@@ -384,7 +391,7 @@ export default () => {
                         subtext="Validate store receiving results"
                         tabs
                         pendingCount={pendingData.length}
-                        historyCount={historyData.length}
+                        historyCount={history.total}
                     >
                         <UserCheck size={50} className="text-primary" />
                     </Heading>
@@ -393,7 +400,7 @@ export default () => {
                         <DataTable data={pendingData} columns={pendingColumns} searchFields={['liftNumber', 'indentNo', 'productName']} dataLoading={dataLoading} />
                     </TabsContent>
                     <TabsContent value="history">
-                        <DataTable data={historyData} columns={historyColumns} searchFields={['liftNumber', 'indentNo', 'productName']} dataLoading={dataLoading} />
+                        <DataTable data={historyData} columns={historyColumns} searchFields={['liftNumber', 'indentNo', 'productName']} dataLoading={history.loading} server={history.server} />
                     </TabsContent>
                 </Tabs>
 
@@ -631,7 +638,6 @@ export default () => {
                     await fetchAllData();
                     updateTallyEntrySheet(true);
                     updatePaymentsSheet(true);
-                    updateAll(true);
                 }}
             />
         </div>

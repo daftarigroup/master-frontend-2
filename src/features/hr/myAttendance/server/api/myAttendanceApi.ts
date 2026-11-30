@@ -9,7 +9,7 @@ export interface MyAttendanceRecord {
   workingHours: number;
   overtime: number;
   notes: string | null;
-  shift: { id: string; name: string; startTime: string; endTime: string } | null;
+  shift: { id?: string; name: string; startTime: string; endTime: string | null; graceMinutes?: number } | null;
   // Only present for a multi-company identity user (see UserIdentity) —
   // absent for every individual company and every single-company session.
   tenant?: { id: string; name: string };

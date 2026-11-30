@@ -1,4 +1,5 @@
 // @ts-nocheck
+import ViewOnlyGuard from '@/app/guards/ViewOnlyGuard';
 import React, { useEffect } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Building2, ChevronRight, FolderTree, ArrowLeft } from 'lucide-react';
@@ -100,7 +101,9 @@ export const PMSLayout: React.FC = () => {
     <PMSProvider>
       <div className="space-y-4 w-full">
         <PMSHeader />
-        <Outlet />
+        <ViewOnlyGuard locked={!!gateKey && !hasPageAccess(user, undefined, 'EDIT', gateKey as any)}>
+          <Outlet />
+        </ViewOnlyGuard>
       </div>
     </PMSProvider>
   );

@@ -52,6 +52,7 @@ import type { PaymentsSheet } from '@/types/sheets';
 import { createContext, useContext, useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
+import { STORE_MUTATED_EVENT } from '@/lib/apiClient';
 
 // ============================================================
 // Domain context interfaces — each component subscribes only
@@ -131,6 +132,49 @@ import { useProject } from './ProjectContext';
 const IssueContext = createContext<IssueContextType | null>(null);
 const PaymentContext = createContext<PaymentContextType | null>(null);
 const AppContext = createContext<AppContextType | null>(null);
+
+/** State updater that keeps the old reference when the fetched data has not changed. */
+const keepIfSame = <T,>(next: T) => <P extends T | undefined>(prev: P): P | T =>
+    JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+
+type DataKey =
+    | 'master' | 'received' | 'indent' | 'poMaster' | 'inventory' | 'storeIn'
+    | 'issue' | 'tallyEntry' | 'fullkitting' | 'paymentHistory' | 'payments' | 'stockTransfer';
+
+const DemandContext = createContext<(key: DataKey) => void>(() => {});
+
+// Which datasets each context field needs. Reading a field triggers its load.
+const FIELD_SOURCES: Record<string, DataKey[]> = {
+    masterSheet: ['master'],
+    indentSheet: ['indent'],
+    storeInSheet: ['storeIn'],
+    sheets: ['storeIn'],
+    receivedSheet: ['received'],
+    poMasterSheet: ['poMaster'],
+    inventorySheet: ['inventory'],
+    tallyEntrySheet: ['tallyEntry'],
+    fullkittingSheet: ['fullkitting'],
+    issueSheet: ['issue'],
+    stockTransferSheet: ['stockTransfer'],
+    paymentsSheet: ['payments'],
+    paymentHistorySheet: ['paymentHistory'],
+    pcReportSheet: ['indent', 'storeIn', 'issue', 'fullkitting', 'tallyEntry', 'payments', 'poMaster'],
+};
+
+function useLazyFields<T extends object>(value: T): T {
+    const demand = useContext(DemandContext);
+    const out = {} as T;
+    for (const key of Object.keys(value) as (keyof T & string)[]) {
+        Object.defineProperty(out, key, {
+            enumerable: true,
+            get: () => {
+                FIELD_SOURCES[key]?.forEach(demand);
+                return value[key];
+            },
+        });
+    }
+    return out;
+}
 
 // ============================================================
 // Provider
@@ -216,7 +260,7 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
                     vendorType: r.vendor_type || '',
                     billStatus: r.billStatus || '',
                 }));
-                setStoreInSheet(mapped as unknown as StoreInSheet[]);
+                setStoreInSheet(keepIfSame(mapped as unknown as StoreInSheet[]));
                 setStoreInLoading(false);
             })
             .catch((error) => {
@@ -274,7 +318,7 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
                     machineName: r.machine_name,
                     machineUnit: r.machine_unit,
                 }));
-                setIssueSheet(mapped as unknown as IssueSheet[]);
+                setIssueSheet(keepIfSame(mapped as unknown as IssueSheet[]));
                 setIssueLoading(false);
             })
             .catch((error) => {
@@ -336,7 +380,7 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
                     siteLocation: (r as any).site_location || (r as any).siteLocation || (r as any).area_of_use || '',
                     rowIndex: String(r.id),
                 }));
-                setIndentSheet(mapped as unknown as IndentSheet[]);
+                setIndentSheet(keepIfSame(mapped as unknown as IndentSheet[]));
                 setIndentLoading(false);
             })
             .catch((error) => {
@@ -372,7 +416,7 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
                     photoOfBill: r.photoOfBill,
                     actual6: r.actual6,
                 }));
-                setReceivedSheet(mapped as unknown as ReceivedSheet[]);
+                setReceivedSheet(keepIfSame(mapped as unknown as ReceivedSheet[]));
                 setReceivedLoading(false);
             })
             .catch((error) => {
@@ -392,7 +436,7 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
         fetchPoMaster(permittedFirms)
             .then((res) => {
                 if (ctrl.signal.aborted) return;
-                setPoMasterSheet(res as unknown as PoMasterSheet[]);
+                setPoMasterSheet(keepIfSame(res as unknown as PoMasterSheet[]));
                 setPoMasterLoading(false);
             })
             .catch((error) => {
@@ -412,7 +456,7 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
         fetchInventoryRecords(permittedFirms)
             .then((res) => {
                 if (ctrl.signal.aborted) return;
-                setInventorySheet(res as unknown as InventorySheet[]);
+                setInventorySheet(keepIfSame(res as unknown as InventorySheet[]));
                 setInventoryLoading(false);
             })
             .catch((error) => {
@@ -431,7 +475,7 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
         fetchMasterOptions(permittedFirms)
             .then((res) => {
                 if (ctrl.signal.aborted) return;
-                setMasterSheet(res as unknown as MasterSheet);
+                setMasterSheet(keepIfSame(res as unknown as MasterSheet));
             })
             .catch((error) => {
                 if (ctrl.signal.aborted) return;
@@ -453,7 +497,7 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
                     ...r,
                     vehicleNo: r.vehicalNo,
                 }));
-                setFullkittingSheet(mapped as unknown as FullkittingSheet[]);
+                setFullkittingSheet(keepIfSame(mapped as unknown as FullkittingSheet[]));
                 setFullkittingLoading(false);
             })
             .catch((error: any) => {
@@ -473,7 +517,7 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
         fetchPayments(permittedFirms)
             .then((res) => {
                 if (ctrl.signal.aborted) return;
-                setPaymentsSheet(res as unknown as PaymentsSheet[]);
+                setPaymentsSheet(keepIfSame(res as unknown as PaymentsSheet[]));
                 setPaymentsLoading(false);
             })
             .catch((error) => {
@@ -493,7 +537,7 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
         fetchPaymentHistory(permittedFirms)
             .then((res) => {
                 if (ctrl.signal.aborted) return;
-                setPaymentHistorySheet(res as unknown as PaymentHistory[]);
+                setPaymentHistorySheet(keepIfSame(res as unknown as PaymentHistory[]));
                 setPaymentHistoryLoading(false);
             })
             .catch((error) => {
@@ -513,7 +557,7 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
         fetchStockTransferRecords(permittedFirms)
             .then((res) => {
                 if (ctrl.signal.aborted) return;
-                setStockTransferSheet(res);
+                setStockTransferSheet(keepIfSame(res));
                 setIssueLoading(false);
             })
             .catch((err) => {
@@ -592,7 +636,7 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
                     receivedQuantity: r.receivedQuantity,
                     firm_id: r.firm_id,
                 }));
-                setTallyEntrySheet(mapped as unknown as TallyEntrySheet[]);
+                setTallyEntrySheet(keepIfSame(mapped as unknown as TallyEntrySheet[]));
                 setTallyEntryLoading(false);
             })
             .catch((error) => {
@@ -607,6 +651,34 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
         // Computed automatically via useMemo — no manual refresh needed
     }, []);
 
+    // ============================================================
+    // Lazy loading: a dataset is fetched only once some component has
+    // actually read it, and refreshes cover only those datasets.
+    // ============================================================
+    const demanded = useRef<Set<DataKey>>(new Set());
+    const loaders = useRef({} as Record<DataKey, (silent?: boolean) => void>);
+    loaders.current = {
+        master: updateMasterSheet,
+        received: updateReceivedSheet,
+        indent: updateIndentSheet,
+        poMaster: updatePoMasterSheet,
+        inventory: updateInventorySheet,
+        storeIn: updateStoreInSheet,
+        issue: updateIssueSheet,
+        tallyEntry: updateTallyEntrySheet,
+        fullkitting: updateFullkittingSheet,
+        paymentHistory: updatePaymentHistorySheet,
+        payments: updatePaymentsSheet,
+        stockTransfer: updateStockTransferSheet,
+    };
+
+    // Called while a consumer renders, so the fetch is deferred to a microtask.
+    const demand = useCallback((key: DataKey) => {
+        if (demanded.current.has(key)) return;
+        demanded.current.add(key);
+        queueMicrotask(() => loaders.current[key](false));
+    }, []);
+
     const updateAll = useCallback((silent = false) => {
         // Cancel every in-flight fetch from a previous context (e.g. previous project)
         // before kicking off new ones, so stale responses cannot overwrite current data.
@@ -614,27 +686,10 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
         abortRefs.current.clear();
         inFlight.current.clear(); // reset dedup so the new round can actually start
 
-        if (!silent) setAllLoading(true);
-        updateMasterSheet();
-        updateReceivedSheet(silent);
-        updateIndentSheet(silent);
-        updatePoMasterSheet(silent);
-        updateInventorySheet(silent);
-        updateStoreInSheet(silent);
-        updateIssueSheet(silent);
-        updateTallyEntrySheet(silent);
-        updatePcReportSheet();
-        updateFullkittingSheet(silent);
-        updatePaymentHistorySheet(silent);
-        updatePaymentsSheet(silent);
-        updateStockTransferSheet(silent);
-        if (!silent) setAllLoading(false);
-    }, [
-        updateMasterSheet, updateReceivedSheet, updateIndentSheet, updatePoMasterSheet,
-        updateInventorySheet, updateStoreInSheet, updateIssueSheet, updateTallyEntrySheet,
-        updatePcReportSheet, updateFullkittingSheet, updatePaymentHistorySheet,
-        updatePaymentsSheet, updateStockTransferSheet,
-    ]);
+        demanded.current.forEach((key) => loaders.current[key](silent));
+        setAllLoading(false);
+    // effectivePermittedFirms: a project switch must re-run the load effect below.
+    }, [effectivePermittedFirms]);
 
     // --- Initial load + visibility-aware auto-refresh ---
     // Rules:
@@ -646,88 +701,53 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
     //     immediate consistency after user actions; this is just a safety net
     //     for changes made by other users.
 
-    // Guard: skip the first render so the project-change effect does NOT
-    // duplicate the initial fetch that the interval effect already performs.
-    const isFirstMount = useRef(true);
-
-    // Re-fetch all data whenever selected project CHANGES (not on first mount).
-    useEffect(() => {
-        if (isFirstMount.current) {
-            // First render: the interval effect below handles the initial load.
-            isFirstMount.current = false;
-            return;
-        }
-        if (user?.username) {
-            updateAll(false);
-        }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedProject?.id, user?.username]);
-
-    // Interval + visibility-aware polling (also owns the ONE initial full load).
+    // Initial load + refresh only when it is actually needed (no timer):
+    //  1. after a save/update/delete on any /store API (one debounced refresh)
+    //  2. when the user comes back to a tab whose data is older than STALE_MS
     useEffect(() => {
         if (!user?.username) return;
 
-        const INTERVAL_MS = 60 * 1000; // 60 seconds
-        let intervalId: ReturnType<typeof setInterval> | null = null;
+        const STALE_MS = 5 * 60 * 1000;
+        const MUTATION_DEBOUNCE_MS = 800;
         let lastRefreshedAt = 0;
+        let timer: ReturnType<typeof setTimeout> | null = null;
 
-        const silentRefresh = () => {
+        const refresh = (silent: boolean) => {
             lastRefreshedAt = Date.now();
-            updateAll(true);
+            updateAll(silent);
         };
 
-        const startInterval = () => {
-            if (intervalId !== null) return;
-            intervalId = setInterval(silentRefresh, INTERVAL_MS);
-        };
-
-        const stopInterval = () => {
-            if (intervalId !== null) {
-                clearInterval(intervalId);
-                intervalId = null;
-            }
+        const handleMutation = () => {
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(() => refresh(true), MUTATION_DEBOUNCE_MS);
         };
 
         const handleVisibilityChange = () => {
-            if (document.visibilityState === 'visible') {
-                // Tab regained focus — catch up if interval fired while hidden
-                if (Date.now() - lastRefreshedAt >= INTERVAL_MS) {
-                    silentRefresh();
-                }
-                startInterval();
-            } else {
-                // Tab hidden — pause so background tabs don't hit the DB
-                stopInterval();
+            if (document.visibilityState === 'visible' && Date.now() - lastRefreshedAt >= STALE_MS) {
+                refresh(true);
             }
         };
 
-        // Initial full load — this is the SINGLE canonical first fetch.
         try {
-            updateAll();
-            lastRefreshedAt = Date.now();
+            refresh(false);
         } catch (e) {
             toast.error('Something went wrong while fetching data');
         }
 
-        // Only start interval if this tab is currently active
-        if (document.visibilityState === 'visible') {
-            startInterval();
-        }
-
+        window.addEventListener(STORE_MUTATED_EVENT, handleMutation);
         document.addEventListener('visibilitychange', handleVisibilityChange);
 
         return () => {
-            stopInterval();
+            if (timer) clearTimeout(timer);
+            window.removeEventListener(STORE_MUTATED_EVENT, handleMutation);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
     }, [updateAll]);
 
     // NOTE: Route-change refetch intentionally removed.
     // Navigating between pages does NOT trigger data fetches.
-    // Freshness is maintained by the 60-second polling interval above
-    // and by explicit project-switch refetch. Individual components
-    // that need fresh data after a mutation should call their specific
-    // update*Sheet() function directly.
+    // Freshness comes from the mutation event / stale-tab check above and
+    // the project-switch refetch.
 
     // ============================================================
     // Memoized context values — each value object only changes
@@ -800,7 +820,9 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
                 <IssueContext.Provider value={issueValue}>
                     <PaymentContext.Provider value={paymentValue}>
                         <AppContext.Provider value={appValue}>
-                            {children}
+                            <DemandContext.Provider value={demand}>
+                                {children}
+                            </DemandContext.Provider>
                         </AppContext.Provider>
                     </PaymentContext.Provider>
                 </IssueContext.Provider>
@@ -813,18 +835,18 @@ export const SheetsProvider = ({ children }: { children: React.ReactNode }) => {
 // Fine-grained hooks — prefer these in new/refactored code.
 // Each component subscribes only to its relevant slice.
 // ============================================================
-export const useIndentData = () => useContext(IndentContext)!;
-export const usePurchaseData = () => useContext(PurchaseContext)!;
-export const useIssueData = () => useContext(IssueContext)!;
-export const usePaymentData = () => useContext(PaymentContext)!;
-export const useAppData = () => useContext(AppContext)!;
+export const useIndentData = () => useLazyFields(useContext(IndentContext)!);
+export const usePurchaseData = () => useLazyFields(useContext(PurchaseContext)!);
+export const useIssueData = () => useLazyFields(useContext(IssueContext)!);
+export const usePaymentData = () => useLazyFields(useContext(PaymentContext)!);
+export const useAppData = () => useLazyFields(useContext(AppContext)!);
 
 // ============================================================
 // Backward-compatible hook — existing consumers keep working.
 // Components using this still re-render on any slice change;
 // migrate to fine-grained hooks above for full isolation.
 // ============================================================
-export const useSheets = (): SheetsState => ({
+export const useSheets = (): SheetsState => useLazyFields<SheetsState>({
     ...useContext(IndentContext)!,
     ...useContext(PurchaseContext)!,
     ...useContext(IssueContext)!,

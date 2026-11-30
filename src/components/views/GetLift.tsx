@@ -236,7 +236,6 @@ export default function GetPurchase() {
             setVendorOptions(vendors);
             setIndentRecords(indents);
             setStoreInRecords(storeIns);
-            updateAll(true);
         } catch (error) {
             console.error('Failed to fetch data:', error);
             toast.error('Failed to load data');
@@ -1855,7 +1854,6 @@ export default function GetPurchase() {
                     setStoreInRecords(prev => prev.filter(r => r.id !== targetId && !(liftNum && r.liftNumber === liftNum && r.indentNo === indentNum)));
                     setHistoryData(prev => prev.filter(r => r.id !== targetId));
                     await fetchAllData();
-                    updateAll(true);
                 }}
             />
 

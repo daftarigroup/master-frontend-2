@@ -1,6 +1,5 @@
 import { useRef, type ReactNode, type SyntheticEvent } from 'react';
 import { toast } from 'sonner';
-import { useAuth } from '@/core/auth';
 
 function isViewOnlyAllowed(target: HTMLElement | null) {
     return Boolean(
@@ -18,16 +17,14 @@ function isEditableTarget(target: HTMLElement | null) {
     );
 }
 
-export default function ViewOnlyGuard({ children }: { children: ReactNode }) {
-    const { user } = useAuth();
+export default function ViewOnlyGuard({ children, locked }: { children: ReactNode; locked: boolean }) {
     const lastToastAt = useRef(0);
-    const isViewOnly = String(user?.modify_access || 'EDIT').toUpperCase() === 'VIEW';
 
     function notify() {
         const now = Date.now();
         if (now - lastToastAt.current < 2000) return;
         lastToastAt.current = now;
-        toast.info('View-only access: editing and submitting are disabled for this user.');
+        toast.info('View-only access: editing and submitting are disabled on this page.');
     }
 
     function block(event: SyntheticEvent, showMessage = true) {
@@ -38,7 +35,7 @@ export default function ViewOnlyGuard({ children }: { children: ReactNode }) {
         }
     }
 
-    if (!isViewOnly) {
+    if (!locked) {
         return <>{children}</>;
     }
 
@@ -67,7 +64,7 @@ export default function ViewOnlyGuard({ children }: { children: ReactNode }) {
             }}
         >
             <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900">
-                View-only access: you can view data, but editing, filling forms, and submitting are disabled.
+                View-only access to this page: you can view data, but editing, filling forms, and submitting are disabled.
             </div>
             {children}
         </div>

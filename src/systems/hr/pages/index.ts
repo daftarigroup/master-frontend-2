@@ -79,3 +79,7 @@ export const HrSocialSitePage = React.lazy(
 export const HrReportsPage = React.lazy(
   () => import('@/features/hr/misReport/components/MainMisReport')
 );
+
+export const HrHeadOfficePage = React.lazy(
+  () => import('@/features/hr/headOffice/components/MainHeadOffice')
+);

@@ -16,6 +16,10 @@ export interface Employee {
   joiningDate: string;
   status: 'active' | 'on_notice' | 'exit_interview' | 'left' | 'completed';
   bloodGroup?: string | null;
+  timingType?: 'Site' | 'Office' | null;
+  dob?: string | null;
+  shiftStart?: string | null;
+  shiftEnd?: string | null;
   managerName?: string | null;
   workLocation?: string | null;
   lastWorkingDay?: string | null;

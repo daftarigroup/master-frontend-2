@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageEdit } from '@/hooks/usePageEdit';
 import {
   IconAlertCircle,
   IconArrowRight,
@@ -1788,7 +1789,9 @@ const MainAdvanceApproval = () => {
   // Employee view data
   const user = useAppSelector(selectUser);
   const roleUpper = String(user?.role || '').toUpperCase().replace(/[^A-Z]/g, '');
+  const canEditPage = usePageEdit('hr_advance');
   const isAdmin =
+    canEditPage ||
     roleUpper.includes('ADMIN') ||
     roleUpper.includes('SUPER') ||
     roleUpper.includes('HR') ||

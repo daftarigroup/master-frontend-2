@@ -494,6 +494,7 @@ export const fetchHrDashboardV3 = async (): Promise<V3HrDashboardPayload> => {
   }));
 
   return {
+    upcomingBirthdays: safeArray(baseStats.upcomingBirthdays),
     kpi,
     hiringFunnel,
     monthlyHiring: sanitizedMonthlyHiring,

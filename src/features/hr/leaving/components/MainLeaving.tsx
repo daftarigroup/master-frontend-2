@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageEdit } from '@/hooks/usePageEdit';
 import {
   IconAlertCircle,
   IconArrowRight,
@@ -466,7 +467,10 @@ const StatusPanel: React.FC<{ emp: EmployeeOffboard; onClose: () => void }> = ({
 // ─── Main Page ──────────────────────────────────────────────────────────────
 const MainLeaving = () => {
   const user = useAppSelector(selectUser);
-  const isHR = user?.role === 'ADMIN' || user?.role === 'SUPERADMIN';
+  const canEditPage = usePageEdit('hr_after_leaving');
+  const isHR =
+    canEditPage ||
+    user?.role === 'ADMIN' || user?.role === 'SUPERADMIN';
 
   const {
     data: leavingList,

@@ -30,18 +30,13 @@ function applyDerivedUserAccess(user: any) {
 }
 
 function mapUserRow(r: any): UserRecord {
-    const role: 'SUPER_ADMIN' | 'ADMIN' | 'USER' =
-        (r.role === 'SUPER_ADMIN' || r.role === 'ADMIN' || r.role === 'USER')
+    const role: 'SUPER_ADMIN' | 'ADMIN' | 'USER' | 'HO' =
+        (r.role === 'SUPER_ADMIN' || r.role === 'ADMIN' || r.role === 'USER' || r.role === 'HO')
             ? r.role
             : (r.administrate ? 'SUPER_ADMIN' : 'USER');
 
     const pageAccess = r.page_access && typeof r.page_access === 'object' ? r.page_access : {};
-    const isSuperAdmin = role === 'SUPER_ADMIN' || r.administrate === true || (r.administrate as any) === 'true';
-    const isAllPageAccess = pageAccess['ALL'] === 'EDIT' || pageAccess['all'] === 'EDIT' || pageAccess['ALL'] === 'VIEW' || pageAccess['all'] === 'VIEW';
-
-    const systemAccessList: string[] = Array.isArray(r.system_access)
-        ? [...r.system_access]
-        : (typeof r.system_access === 'string' ? [r.system_access] : []);
+    const isSuperAdmin = role === 'SUPER_ADMIN';
 
     const user: any = {
         id: r.id,
@@ -53,74 +48,26 @@ function mapUserRow(r: any): UserRecord {
         modify_access: (String(r.modify_access || 'EDIT').toUpperCase() === 'VIEW' ? 'VIEW' : 'EDIT'),
         firmNameMatch: '',
         firm_access: normalizeFirmAccess(r.firm_access),
-        system_access: systemAccessList,
+        system_access: Array.isArray(r.system_access) ? [...r.system_access] : [],
         page_access: pageAccess,
         rowIndex: r.id,
         role: role,
     };
 
-    // Map each permission key from both DB legacy columns and unified page_access JSON
+    // page_access is the only source of page permissions; the old boolean columns are no longer read.
     allPermissionKeys.forEach((key) => {
-        if (isSuperAdmin || isAllPageAccess) {
+        if (isSuperAdmin) {
             user[key] = true;
             return;
         }
-
-        // 1. Check legacy DB boolean columns
-        const dbKey = key.replace(/([A-Z])/g, '_$1').toLowerCase();
-        const rawColValue = r[dbKey];
-        const isDbColTrue = rawColValue === true || (typeof rawColValue === 'string' && rawColValue.toLowerCase() === 'true');
-
-        // 2. Check unified page_access JSON object
-        const mappedPageId = GATEKEY_TO_PAGE_ID[key];
-        const rawPageMode = (mappedPageId && pageAccess[mappedPageId]) ?? pageAccess[key] ?? pageAccess[dbKey];
-        const pageMode = typeof rawPageMode === 'object' && rawPageMode !== null ? rawPageMode.mode : rawPageMode;
-
-        let isPageAccessGranted = false;
-        if (pageMode === 'EDIT' || pageMode === true || pageMode === 'true') {
-            isPageAccessGranted = true;
-        } else if (pageMode === 'VIEW' || pageMode === 'view') {
-            // Action-only keys require EDIT mode
-            const isActionOnlyKey = key.toLowerCase().endsWith('action');
-            isPageAccessGranted = !isActionOnlyKey;
-        }
-
-        user[key] = isDbColTrue || isPageAccessGranted;
+        const pageId = GATEKEY_TO_PAGE_ID[key];
+        const raw = pageId ? pageAccess[pageId] : undefined;
+        const mode = typeof raw === 'object' && raw !== null ? raw.mode : raw;
+        user[key] = mode === 'EDIT' || mode === true || (mode === 'VIEW' && !key.endsWith('Action'));
     });
 
-    const activePerms: string[] = [];
-    allPermissionKeys.forEach((key) => {
-        if (user[key] === true) {
-            activePerms.push(key);
-        }
-    });
-    user.permissions = activePerms;
-
-    // Ensure system_access includes systems corresponding to any granted pages
-    if (isSuperAdmin && !user.system_access.includes('ALL')) {
-        user.system_access.push('ALL');
-    }
-
-    const systemPrefixMap: Record<string, string[]> = {
-        hr: ['hr_'],
-        asset: ['asset_'],
-        maintenance: ['maint_'],
-        repair: ['repair_'],
-        document: ['doc_'],
-        petty_cash: ['petty_cash_'],
-        checklist: ['checklist_'],
-    };
-
-    Object.entries(systemPrefixMap).forEach(([sysId, prefixes]) => {
-        if (!user.system_access.includes(sysId)) {
-            const hasAnyPage = Object.keys(pageAccess).some((p) =>
-                prefixes.some((pfx) => p.startsWith(pfx))
-            );
-            if (hasAnyPage) {
-                user.system_access.push(sysId);
-            }
-        }
-    });
+    user.permissions = allPermissionKeys.filter((key) => user[key] === true);
+    if (isSuperAdmin && !user.system_access.includes('ALL')) user.system_access.push('ALL');
 
     return applyDerivedUserAccess(user) as UserRecord;
 }
@@ -149,7 +96,7 @@ export async function createUser(userData: Partial<UserPermissions>) {
             name: userData.name,
             password: userData.password,
             role: userRole,
-            modify_access: (userRole === 'SUPER_ADMIN' || userRole === 'ADMIN' || userData.modify_access === 'EDIT') ? 'EDIT' : 'VIEW',
+            modify_access: userData.modify_access === 'VIEW' ? 'VIEW' : 'EDIT',
             firm_access: normalizeFirmAccess(userData.firm_access),
             system_access: userData.system_access || [],
             page_access: userData.page_access || {},
@@ -182,7 +129,7 @@ export async function updateUser(id: number, userData: Partial<UserPermissions>)
             name: userData.name,
             password: userData.password,
             role: userRole,
-            modify_access: (userRole === 'SUPER_ADMIN' || userRole === 'ADMIN' || userData.modify_access === 'EDIT') ? 'EDIT' : 'VIEW',
+            modify_access: userData.modify_access === 'VIEW' ? 'VIEW' : 'EDIT',
             firm_access: normalizeFirmAccess(userData.firm_access),
             system_access: userData.system_access || [],
             page_access: userData.page_access || {},

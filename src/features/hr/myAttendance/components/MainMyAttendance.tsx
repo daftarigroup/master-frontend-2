@@ -1,5 +1,6 @@
 'use client';
 
+import { minutesAfter } from '../../_shared/shiftMinutes';
 import {
   IconAlertCircle,
   IconCalendar,
@@ -98,11 +99,18 @@ const fmtHours = (h: number): string => {
   return mins ? `${hrs}h ${mins}m` : `${hrs}h`;
 };
 
-const isLate = (checkIn: string | null): boolean => {
+const isLate = (record: MyAttendanceRecord): boolean => {
+  const { checkIn, shift } = record;
   if (!checkIn) return false;
   const [hStr, mStr] = checkIn.split(':');
   const totalMins = parseInt(hStr ?? '0', 10) * 60 + parseInt(mStr ?? '0', 10);
-  return totalMins > 9 * 60 + 15;
+  // Own start time when set, otherwise 09:00
+  const [startH, startM] = (shift?.startTime ?? '09:00').split(':').map(Number);
+  const startMins = startH * 60 + startM;
+  const [endH, endM] = (shift?.endTime || '18:00').split(':').map(Number);
+  return (
+    minutesAfter(totalMins, startMins, startMins, endH * 60 + endM) > (shift?.graceMinutes ?? 15)
+  );
 };
 
 const MONTH_LABEL = (d: Date) => d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
@@ -536,7 +544,7 @@ export default function MainMyAttendance() {
     const present = records.filter((r) => r.status === 'present').length;
     const halfDay = records.filter((r) => r.status === 'half_day').length;
     const absent = records.filter((r) => r.status === 'absent').length;
-    const late = records.filter((r) => isLate(r.checkIn)).length;
+    const late = records.filter((r) => isLate(r)).length;
     const worked = records.filter((r) => r.workingHours > 0);
     const avg =
       worked.length > 0 ? worked.reduce((sum, r) => sum + r.workingHours, 0) / worked.length : 0;

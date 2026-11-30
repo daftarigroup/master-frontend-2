@@ -1,4 +1,5 @@
 import { storeApi, apiClient } from '@/lib/apiClient';
+import type { Paging } from '@/lib/serverPage';
 import { filterByFirmAccess } from '@/lib/firmAccess';
 
 export interface ManagementApprovalIndent {
@@ -116,15 +117,17 @@ export async function fetchPendingManagementApprovals(permittedFirms?: string[])
 /**
  * Fetch completed management approvals (History)
  */
-export async function fetchCompletedManagementApprovals(permittedFirms?: string[]): Promise<ManagementApprovalHistory[]> {
+export async function fetchCompletedManagementApprovals(permittedFirms?: string[], paging?: Paging): Promise<ManagementApprovalHistory[]> {
     try {
         const res: any = await apiClient.get('/store/entity/indent', {
             params: {
                 order: 'indent_number.desc',
                 not_null__planned4: 'true',
                 limit: 'all',
+                ...paging?.params,
             },
         });
+        if (paging) paging.total = Number(res.total) || 0;
 
         const rows = (res.data || []) as any[];
 

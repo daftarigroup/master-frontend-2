@@ -298,11 +298,18 @@ export type UserPermissions = {
     password: string;
     name: string;
     day_off?: string;
+    hrDeployment?: boolean;
+    hrAfterJoining?: boolean;
+    hrAfterLeaving?: boolean;
+    hrMarkAttendance?: boolean;
+    hrSocialSite?: boolean;
+    assetEquipment?: boolean;
+    transportLogBook?: boolean;
     modify_access: 'EDIT' | 'VIEW';
     firmNameMatch: string; // Keep for legacy if needed
     firm_access: string[]; // New field for project-based access
 
-    role?: 'SUPER_ADMIN' | 'ADMIN' | 'USER'; // New independent role field (Checklist & Delegation module)
+    role?: 'SUPER_ADMIN' | 'ADMIN' | 'USER' | 'HO'; // New independent role field (Checklist & Delegation module)
     system_access?: string | string[];
     page_access?: string | Record<string, any>;
     permissions?: string[];
@@ -488,6 +495,13 @@ export interface PaymentsSheet {
 }
 
 export const allPermissionKeys = [
+    "hrDeployment",
+    "hrAfterJoining",
+    "hrAfterLeaving",
+    "hrMarkAttendance",
+    "hrSocialSite",
+    "assetEquipment",
+    "transportLogBook",
     "administrate",
     "manageUsers",
     "masterRegistry",

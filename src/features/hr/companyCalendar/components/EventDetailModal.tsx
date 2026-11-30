@@ -39,6 +39,18 @@ const typeStyles: Record<
     text: 'text-purple-700',
     border: 'border-purple-200',
   },
+  birthday: {
+    label: 'Birthday',
+    bg: 'bg-pink-50',
+    text: 'text-pink-700',
+    border: 'border-pink-200',
+  },
+  joining: {
+    label: 'Joining Date / Work Anniversary',
+    bg: 'bg-emerald-50',
+    text: 'text-emerald-700',
+    border: 'border-emerald-200',
+  },
   meeting: {
     label: 'Meeting / Conference',
     bg: 'bg-amber-50',
@@ -100,7 +112,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
       size="sm"
       footer={
         <div className="flex w-full items-center justify-between">
-          {onDeleteEvent ? (
+          {onDeleteEvent && event.type !== 'birthday' && event.type !== 'joining' ? (
             <HrButton
               variant="danger"
               icon={IconTrash}

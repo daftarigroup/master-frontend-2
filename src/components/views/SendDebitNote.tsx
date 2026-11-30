@@ -1,15 +1,16 @@
 import type { ColumnDef, Row } from '@tanstack/react-table';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import DataTable from '../element/DataTable';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-    fetchStoreInRecords,
+    fetchStoreInPage,
     updateStoreInDebitNote,
     uploadDebitNoteCopy,
     type StoreInRecord,
 } from '@/services/storeInService';
+import { useServerTable } from '@/hooks/useServerTable';
 import { createTallyEntryRecord } from '@/services/tallyEntryService';
 import {
     Dialog,
@@ -130,10 +131,22 @@ export default () => {
 
     const debitNoteAttachment = useAttachmentUpload(uploadDebitNoteCopy);
 
+    const historyFirms = useMemo(() => {
+        const access = user?.firm_access || [];
+        return access.includes('all') ? undefined : access.filter((f) => /^\d+$/.test(f));
+    }, [user?.firm_access]);
+
+    // History: only the visible page comes from the server.
+    const history = useServerTable<StoreInRecord>(
+        (request) => fetchStoreInPage(historyFirms, { send_debit_note: 'Yes', not_null__actual9: 'true' }, { ...request }),
+        [historyFirms],
+    );
+
     const fetchAllData = async () => {
+        history.reload();
         setDataLoading(true);
         try {
-            const records = await fetchStoreInRecords();
+            const { rows: records } = await fetchStoreInPage(historyFirms, { send_debit_note: 'Yes', is_null__actual9: 'true' }, { page: 1, limit: 'all' });
             setStoreInRecords(records);
         } catch (error) {
             console.error('Failed to fetch store-in records:', error);
@@ -190,7 +203,7 @@ export default () => {
         );
 
         setHistoryData(
-            filteredByFirm
+            history.rows
                 .filter((i) => i.sendDebitNote === 'Yes' && i.actual9 !== '')
                 .map((i) => ({
                     liftNumber: i.liftNumber || '',
@@ -216,7 +229,7 @@ export default () => {
                     timestamp: i.timestamp || '',
                 }))
         );
-    }, [storeInRecords, user?.firm_access]);
+    }, [storeInRecords, user?.firm_access, history.rows]);
 
     useEffect(() => {
         if (!openDialog) {
@@ -284,7 +297,6 @@ export default () => {
 
             // Refresh data
             fetchAllData();
-            updateAll(true);
         } catch (error) {
             console.error('❌ Error in onSubmit:', error);
             if (error instanceof Error) {
@@ -473,7 +485,7 @@ export default () => {
                         subtext="Process store items and manage returns"
                         tabs
                         pendingCount={pendingData.length}
-                        historyCount={historyData.length}
+                        historyCount={history.total}
                     >
                         <Truck size={50} className="text-primary" />
                     </Heading>
@@ -494,6 +506,7 @@ export default () => {
                     <TabsContent value="history">
                         <DataTable
                             data={historyData}
+                            server={history.server}
                             columns={historyColumns}
                             searchFields={[
                                 'liftNumber',
@@ -502,7 +515,7 @@ export default () => {
                                 'vendorName',
                                 'status',
                             ]}
-                            dataLoading={dataLoading}
+                            dataLoading={history.loading}
                         />
                     </TabsContent>
                 </Tabs>

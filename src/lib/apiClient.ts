@@ -10,6 +10,9 @@ export const apiClient = axios.create({
 });
 
 export const AUTH_REJECTED_EVENT = 'auth:rejected';
+/** Fired after any successful write to a /store API, so shared data can refresh once. */
+export const STORE_MUTATED_EVENT = 'store:mutated';
+const NON_DATA_WRITES = /authenticate|upload|presign/i;
 
 // Public calls that must never carry a (possibly stale) token.
 const NO_TOKEN_PATHS = ['/store/users/authenticate'];
@@ -23,6 +26,24 @@ function isTokenFresh(token: string): boolean {
     return false;
   }
 }
+
+// Identical GETs that are in flight at the same time share one network call.
+const pendingGets = new Map<string, Promise<any>>();
+const rawGet = apiClient.get.bind(apiClient);
+apiClient.get = ((url: string, config?: any) => {
+  // Requests carrying their own signal/headers/responseType are left alone.
+  if (config && Object.keys(config).some((k) => k !== 'params')) return rawGet(url, config);
+  const params = config?.params || {};
+  const key = url + JSON.stringify(Object.keys(params).sort().map((k) => [k, params[k]]));
+  let pending = pendingGets.get(key);
+  if (!pending) {
+    pending = rawGet(url, config).finally(() => {
+      if (pendingGets.get(key) === pending) pendingGets.delete(key);
+    });
+    pendingGets.set(key, pending);
+  }
+  return pending;
+}) as typeof apiClient.get;
 
 // Request interceptor: attach the login token, and remove the default Content-Type header for FormData
 apiClient.interceptors.request.use((config) => {
@@ -42,7 +63,17 @@ apiClient.interceptors.request.use((config) => {
 
 // Response interceptor to unwrap data and format errors
 apiClient.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    const method = (response.config.method || 'get').toLowerCase();
+    const url = response.config.url || '';
+    if (method !== 'get') {
+      pendingGets.clear();
+      if (url.startsWith('/store/') && !NON_DATA_WRITES.test(url)) {
+        window.dispatchEvent(new Event(STORE_MUTATED_EVENT));
+      }
+    }
+    return response.data;
+  },
   (error) => {
     const message = error.response?.data?.message || error.message || 'API Request failed';
     const err: Error & { status?: number } = new Error(message);

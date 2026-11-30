@@ -6,6 +6,7 @@ import {
     flexRender,
     getCoreRowModel,
     getFilteredRowModel,
+    getPaginationRowModel,
     useReactTable,
 } from '@tanstack/react-table';
 
@@ -18,7 +19,8 @@ import {
     TableRow,
     TableFooter,
 } from '@/components/ui/table';
-import { useState, useRef, type ReactNode, useEffect } from 'react';
+import { useState, useRef, type ReactNode, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
@@ -150,6 +152,7 @@ interface DataTableProps<TData, TValue> {
     hasMore?: boolean;
     loadingMore?: boolean;
     searchValue?: string;
+    server?: ServerPaging;
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -159,11 +162,14 @@ function pushDateForms(d: Date, out: string[]) {
     if (isNaN(d.getTime())) return;
     const dd = pad2(d.getDate()), mm = pad2(d.getMonth() + 1), yyyy = d.getFullYear();
     out.push(`${dd}/${mm}/${yyyy}`, `${dd}-${mm}-${yyyy}`, `${Number(dd)}/${Number(mm)}/${yyyy}`);
+    out.push(`${dd} ${MONTHS[d.getMonth()]} ${yyyy}`);
     let h = d.getHours();
     const ap = h >= 12 ? 'PM' : 'AM';
     h = h % 12 || 12;
     out.push(`${pad2(h)}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())} ${ap}`);
 }
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?.*)?$/;
 
@@ -191,15 +197,15 @@ function collectText(val: unknown, out: string[], depth = 0) {
     }
 }
 
+/** Lower-case and drop separators, so "PO 123", "po-123" and "1,25,000" still match. */
+const compact = (text: string) => text.toLowerCase().replace(/[\s,\-_/.]+/g, '');
+
 /**
  * Search matches ANY value of the record: every raw field, every column's computed value
  * (so derived columns like machine / contractor show up) and any explicitly listed searchFields.
  * Multiple words must all match somewhere in the row.
  */
-function globalFilterFn<TData>(tableRow: Row<TData>, columnIds: string[], filterValue: string) {
-    if (!filterValue) return true;
-    const terms = String(filterValue).toLowerCase().split(/\s+/).filter(Boolean);
-    if (!terms.length) return true;
+function buildHaystack<TData>(tableRow: Row<TData>, columnIds: string[]) {
     const parts: string[] = [];
     const raw: any = tableRow.original;
     collectText(raw, parts);
@@ -209,8 +215,35 @@ function globalFilterFn<TData>(tableRow: Row<TData>, columnIds: string[], filter
     } catch {
         /* a column without an accessor has no value to search */
     }
-    const haystack = parts.join(' | ').toLowerCase();
-    return terms.every((t) => haystack.includes(t));
+    const text = parts.join(' | ').toLowerCase();
+    return { text, compact: parts.map(compact).join('|') };
+}
+
+/** Server-side paging: `data` is already the current page. */
+export interface ServerPaging {
+    page: number; // 0-based
+    pageSize: number;
+    total: number;
+    search: string;
+    onPageChange: (page: number) => void;
+    onPageSizeChange: (size: number) => void;
+    onSearchChange: (search: string) => void;
+}
+
+const PAGE_SIZES = [25, 50, 100, 200];
+
+const NARROW = '(max-width: 767px)';
+
+/** Only one layout (table or cards) is rendered at a time. */
+function useIsNarrow() {
+    return useSyncExternalStore(
+        (notify) => {
+            const mql = window.matchMedia(NARROW);
+            mql.addEventListener('change', notify);
+            return () => mql.removeEventListener('change', notify);
+        },
+        () => window.matchMedia(NARROW).matches,
+    );
 }
 
 export default function DataTable<TData, TValue>({
@@ -231,6 +264,7 @@ export default function DataTable<TData, TValue>({
     hasMore = false,
     loadingMore = false,
     searchValue,
+    server,
 }: DataTableProps<TData, TValue>) {
     const [globalFilter, setGlobalFilter] = useState('');
     const [searchInput, setSearchInput] = useState(searchValue ?? '');
@@ -269,23 +303,75 @@ export default function DataTable<TData, TValue>({
         }
     }, [loadingMore]);
 
+    const isMobile = useIsNarrow();
+    // Infinite-scroll tables keep their own paging.
+    const paginate = !onLoadMore;
+    const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 50 });
+    const [localInput, setLocalInput] = useState('');
+    const debouncedInput = useDebouncedValue(server ? server.search : localInput, 300);
+
+    useEffect(() => {
+        if (server || onSearch) return;
+        setGlobalFilter(debouncedInput);
+        setPagination((p) => ({ ...p, pageIndex: 0 }));
+    }, [debouncedInput]);
+
+    // Row text is built once per record and reused across keystrokes.
+    const haystacks = useMemo(() => new WeakMap<object, ReturnType<typeof buildHaystack>>(), [columns, data]);
+
+    const matches = (row: Row<TData>, filterValue: string) => {
+        const terms = String(filterValue || '').toLowerCase().split(/\s+/).filter(Boolean);
+        if (!terms.length) return true;
+        const key = row.original as unknown as object;
+        let hay = haystacks.get(key);
+        if (!hay) {
+            hay = buildHaystack(row, searchFields || []);
+            haystacks.set(key, hay);
+        }
+        // the whole phrase ignoring separators, or every word somewhere in the row
+        const phrase = compact(filterValue);
+        return (!!phrase && hay.compact.includes(phrase)) ||
+            terms.every((t) => hay!.text.includes(t) || (!!compact(t) && hay!.compact.includes(compact(t))));
+    };
+
     const table = useReactTable({
         data,
         columns,
         getCoreRowModel: getCoreRowModel(),
         getFilteredRowModel: getFilteredRowModel(),
+        ...(paginate && !server ? { getPaginationRowModel: getPaginationRowModel(), onPaginationChange: setPagination } : {}),
+        // a data refresh must not throw the user back to page 1
+        autoResetPageIndex: false,
         enableRowSelection: !!onRowSelectionChange,
         globalFilterFn: (row, _, filterValue) =>
-            onSearch ? true : (row?.original ? globalFilterFn(row, searchFields || [], filterValue) : false),
+            onSearch || server ? true : (row?.original ? matches(row, filterValue) : false),
         getRowId,
         meta,
         state: {
-            globalFilter: onSearch ? '' : globalFilter,
+            globalFilter: onSearch || server ? '' : globalFilter,
+            ...(paginate && !server ? { pagination } : {}),
             rowSelection: rowSelection || {},
         },
         onGlobalFilterChange: setGlobalFilter,
         onRowSelectionChange: onRowSelectionChange,
     });
+
+    const total = server ? server.total : table.getFilteredRowModel().rows.length;
+    const pageSize = server ? server.pageSize : pagination.pageSize;
+    const pageIndex = server ? server.page : pagination.pageIndex;
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const goToPage = (next: number) =>
+        server ? server.onPageChange(next) : setPagination((p) => ({ ...p, pageIndex: next }));
+
+    // Rows removed or filtered away: stay on the last page that exists.
+    useEffect(() => {
+        if (paginate && !dataLoading && total > 0 && pageIndex >= pageCount) goToPage(pageCount - 1);
+    }, [total, pageIndex, pageCount, dataLoading]);
+
+    useEffect(() => {
+        scrollRef.current?.scrollTo({ top: 0 });
+        mobileScrollRef.current?.scrollTo({ top: 0 });
+    }, [pageIndex]);
 
     const handleContainerScroll = (e: React.UIEvent<HTMLDivElement>) => {
         const el = e.currentTarget;
@@ -336,7 +422,7 @@ export default function DataTable<TData, TValue>({
             ro.disconnect();
             el.removeEventListener('wheel', handleWheel);
         };
-    }, []);
+    }, [isMobile]);
 
     return (
         <div className="p-3 sm:p-5 grid gap-3 sm:gap-4">
@@ -344,12 +430,14 @@ export default function DataTable<TData, TValue>({
                 <div className="flex items-center gap-2 w-full sm:w-auto">
                     <Input
                         placeholder="Search..."
-                        value={onSearch ? searchInput : globalFilter}
+                        value={server ? server.search : onSearch ? searchInput : localInput}
                         onChange={(e) => {
-                            if (onSearch) {
+                            if (server) {
+                                server.onSearchChange(e.target.value);
+                            } else if (onSearch) {
                                 setSearchInput(e.target.value);
                             } else {
-                                setGlobalFilter(e.target.value);
+                                setLocalInput(e.target.value);
                             }
                         }}
                         className="w-full sm:w-64 h-9 text-xs sm:text-sm rounded-xl"
@@ -384,7 +472,8 @@ export default function DataTable<TData, TValue>({
             </div>
 
             {/* Desktop / tablet (>=768px): standard scrollable data table */}
-            <div className="relative w-full min-w-0 overflow-hidden hidden md:block">
+            {!isMobile && (
+            <div className="relative w-full min-w-0 overflow-hidden">
                 <div
                     ref={scrollRef}
                     onScroll={handleContainerScroll}
@@ -499,11 +588,14 @@ export default function DataTable<TData, TValue>({
                 </div>
             </div>
 
+            )}
+
             {/* Mobile (<768px): stacked cards, primary fields up top, rest in an expandable accordion */}
+            {isMobile && (
             <div
                 ref={mobileScrollRef}
                 onScroll={handleContainerScroll}
-                className={cn('md:hidden w-full space-y-2.5 overflow-y-auto pb-4 max-h-[74dvh]', className)}
+                className={cn('w-full space-y-2.5 overflow-y-auto pb-4 max-h-[74dvh]', className)}
             >
                 {dataLoading ? (
                     <div className="flex justify-center items-center w-full py-20">
@@ -526,6 +618,36 @@ export default function DataTable<TData, TValue>({
                     </div>
                 )}
             </div>
+            )}
+
+            {paginate && total > PAGE_SIZES[0] && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+                    <span className="text-muted-foreground">
+                        {pageIndex * pageSize + 1}–{Math.min(total, (pageIndex + 1) * pageSize)} of {total}
+                    </span>
+                    <div className="flex items-center gap-2">
+                        <select
+                            aria-label="Rows per page"
+                            className="h-8 rounded-md border bg-background px-2"
+                            value={pageSize}
+                            onChange={(e) => {
+                                const size = Number(e.target.value);
+                                if (server) server.onPageSizeChange(size);
+                                else setPagination({ pageIndex: 0, pageSize: size });
+                            }}
+                        >
+                            {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} / page</option>)}
+                        </select>
+                        <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Previous page" disabled={pageIndex <= 0} onClick={() => goToPage(pageIndex - 1)}>
+                            <ChevronLeft size={16} />
+                        </Button>
+                        <span>Page {pageIndex + 1} / {pageCount}</span>
+                        <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Next page" disabled={pageIndex >= pageCount - 1} onClick={() => goToPage(pageIndex + 1)}>
+                            <ChevronRight size={16} />
+                        </Button>
+                    </div>
+                </div>
+            )}
 
             {footer && (
                 <div className="flex justify-end items-center w-full">

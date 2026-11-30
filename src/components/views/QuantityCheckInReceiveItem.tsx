@@ -5,12 +5,13 @@ import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-    fetchStoreInRecords,
+    fetchStoreInPage,
     updateStoreInQuantityCheck,
     uploadBillCopyGrnRejection,
     resetStoreInStage,
     type StoreInRecord,
 } from '@/services/storeInService';
+import { useServerTable } from '@/hooks/useServerTable';
 
 import {
     Dialog,
@@ -154,10 +155,17 @@ export default () => {
 
     const billCopyAttachment = useAttachmentUpload(uploadBillCopyGrnRejection);
 
+    // History: only the visible page comes from the server.
+    const history = useServerTable<StoreInRecord>(
+        (request) => fetchStoreInPage(effectivePermittedFirms, { not_null__actual7: 'true' }, { ...request, order: 'id.desc' }),
+        [effectivePermittedFirms],
+    );
+
     const fetchAllData = async () => {
+        history.reload();
         setDataLoading(true);
         try {
-            const records = await fetchStoreInRecords(effectivePermittedFirms);
+            const { rows: records } = await fetchStoreInPage(effectivePermittedFirms, { is_null__actual7: 'true' }, { page: 1, limit: 'all' });
             setStoreInRecords(records);
         } catch (error) {
             console.error('Failed to fetch store-in records:', error);
@@ -211,7 +219,7 @@ export default () => {
         );
 
         setHistoryData(
-            filteredByFirm
+            history.rows
                 .filter((i) => i.actual7 !== '')
                 .sort((a, b) => (b.liftNumber || '').localeCompare(a.liftNumber || '', undefined, { numeric: true, sensitivity: 'base' }))
                 .map((i) => ({
@@ -244,7 +252,7 @@ export default () => {
                     hodRemark: i.hodRemark || '',
                 }))
         );
-    }, [storeInRecords, user?.username, user?.firm_access]);
+    }, [storeInRecords, user?.username, user?.firm_access, history.rows]);
 
     useEffect(() => {
         if (!openDialog) {
@@ -291,7 +299,6 @@ export default () => {
 
             // Refresh data
             fetchAllData();
-            updateAll(true);
         } catch (error) {
             console.error('❌ Error in onSubmit:', error);
             if (error instanceof Error) {
@@ -544,7 +551,7 @@ export default () => {
                         subtext="Process store items and manage returns"
                         tabs
                         pendingCount={pendingData.length}
-                        historyCount={historyData.length}
+                        historyCount={history.total}
                     >
                         <Truck size={50} className="text-primary" />
                     </Heading>
@@ -565,6 +572,7 @@ export default () => {
                     <TabsContent value="history">
                         <DataTable
                             data={historyData}
+                            server={history.server}
                             columns={historyColumns}
                             searchFields={[
                                 'liftNumber',
@@ -573,7 +581,7 @@ export default () => {
                                 'vendorName',
                                 'status',
                             ]}
-                            dataLoading={dataLoading}
+                            dataLoading={history.loading}
                         />
                     </TabsContent>
                 </Tabs>
@@ -821,7 +829,6 @@ export default () => {
                     setStoreInRecords(prev => prev.filter(r => r.id !== targetId));
                     setHistoryData(prev => prev.filter(r => r.id !== targetId));
                     await fetchAllData();
-                    updateAll(true);
                 }}
             />
         </div>

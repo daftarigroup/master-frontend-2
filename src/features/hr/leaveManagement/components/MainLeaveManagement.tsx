@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageEdit } from '@/hooks/usePageEdit';
 import {
   IconAdjustmentsHorizontal,
   IconAlertCircle,
@@ -1339,14 +1340,26 @@ const DetailPanel: React.FC<{
   loading: boolean;
   allowEdit?: boolean;
 }> = ({ request, onClose, onApprove, onReject, onProcess, loading, allowEdit }) => {
-  const hasPerDay = (request.leaveDays ?? []).length > 0;
   const isPending = request.status === 'pending';
   const showActions = isPending || allowEdit;
+
+  // Older requests have no day list; build one from the range so they can be edited too
+  const [originalDays] = useState<LeaveDayEntry[]>(() =>
+    request.leaveDays?.length
+      ? request.leaveDays
+      : showActions
+        ? getDatesInRange(request.fromDate, request.toDate).map((date) => ({ date, type: 'full' as const }))
+        : []
+  );
+  const [addedDays, setAddedDays] = useState<LeaveDayEntry[]>([]);
+  const [newDate, setNewDate] = useState('');
+  const allDays = [...originalDays, ...addedDays].sort((a, b) => a.date.localeCompare(b.date));
+  const hasPerDay = allDays.length > 0;
 
   const [decisions, setDecisions] = useState<Map<string, 'approved' | 'rejected'>>(
     () =>
       new Map(
-        (request.leaveDays ?? []).map((d) => [
+        originalDays.map((d) => [
           d.date,
           (d.decision ?? 'approved') as 'approved' | 'rejected',
         ])
@@ -1356,17 +1369,32 @@ const DetailPanel: React.FC<{
   const toggleDecision = (date: string) => {
     setDecisions((prev) => {
       const next = new Map(prev);
-      next.set(date, prev.get(date) === 'approved' ? 'rejected' : 'approved');
+      next.set(date, (prev.get(date) ?? 'approved') === 'approved' ? 'rejected' : 'approved');
       return next;
     });
   };
 
-  const approvedCount = [...decisions.values()].filter((d) => d === 'approved').length;
-  const rejectedCount = [...decisions.values()].filter((d) => d === 'rejected').length;
+  const approvedDays = allDays.filter((d) => (decisions.get(d.date) ?? 'approved') === 'approved');
+  const approvedCount = approvedDays.length;
+  const rejectedCount = allDays.length - approvedCount;
+  const approvedTotal = approvedDays.reduce((sum, d) => sum + (d.type === 'half' ? 0.5 : 1), 0);
+
+  const addDay = () => {
+    if (!newDate) return;
+    if (allDays.some((d) => d.date === newDate)) {
+      toast.error('That date is already in this request');
+      return;
+    }
+    setAddedDays((prev) => [...prev, { date: newDate, type: 'full' }]);
+    setDecisions((prev) => new Map(prev).set(newDate, 'approved'));
+    setNewDate('');
+  };
+
+  const removeAddedDay = (date: string) => setAddedDays((prev) => prev.filter((d) => d.date !== date));
 
   const handleProcess = () => {
-    if (!request.leaveDays) return;
-    const updated: LeaveDayEntry[] = request.leaveDays.map((d) => ({
+    if (!hasPerDay) return;
+    const updated: LeaveDayEntry[] = allDays.map((d) => ({
       ...d,
       decision: decisions.get(d.date) ?? ('approved' as const),
     }));
@@ -1444,7 +1472,7 @@ const DetailPanel: React.FC<{
                 </div>
               </div>
               <div className="divide-y divide-border rounded-xl border border-border">
-                {(request.leaveDays ?? []).map((d) => {
+                {allDays.map((d) => {
                   const dec = decisions.get(d.date) ?? 'approved';
                   return (
                     <div key={d.date} className="flex flex-wrap items-center gap-2 px-3.5 py-2.5">
@@ -1466,8 +1494,18 @@ const DetailPanel: React.FC<{
                           </span>
                         )}
                       </div>
+                      {addedDays.some((a) => a.date === d.date) && (
+                        <button
+                          type="button"
+                          onClick={() => removeAddedDay(d.date)}
+                          className="text-[11px] font-semibold text-muted-foreground underline"
+                        >
+                          Remove
+                        </button>
+                      )}
                       <button
                         type="button"
+                        disabled={!showActions}
                         onClick={() => toggleDecision(d.date)}
                         className={cn(
                           'rounded-full px-3 py-0.5 text-[11px] font-bold transition-all',
@@ -1482,6 +1520,28 @@ const DetailPanel: React.FC<{
                   );
                 })}
               </div>
+              {showActions && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <input
+                    type="date"
+                    aria-label="Extra leave date"
+                    value={newDate}
+                    onChange={(e) => setNewDate(e.target.value)}
+                    className="h-9 rounded-lg border border-border bg-muted px-3 text-[12px] outline-none focus:border-primary"
+                  />
+                  <button
+                    type="button"
+                    onClick={addDay}
+                    disabled={!newDate}
+                    className="h-9 rounded-lg border border-primary/40 bg-primary/10 px-3 text-[12px] font-semibold text-primary disabled:opacity-50"
+                  >
+                    + Add day
+                  </button>
+                  <span className="ml-auto text-[12px] font-semibold">
+                    Leave to be granted: {approvedTotal} day{approvedTotal !== 1 ? 's' : ''}
+                  </span>
+                </div>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border bg-muted/30">
@@ -1657,7 +1717,9 @@ const MainLeaveManagement = () => {
   const user = useAppSelector(selectUser);
   const employeeId = user?.employeeId ?? '';
   const roleUpper = String(user?.role || '').toUpperCase().replace(/[^A-Z]/g, '');
+  const canEditPage = usePageEdit('hr_leave');
   const isAdmin =
+    canEditPage ||
     !employeeId ||
     roleUpper.includes('ADMIN') ||
     roleUpper.includes('SUPER') ||
@@ -2403,7 +2465,10 @@ export function ApplyLeaveModalProvider({ onClose }: { onClose: () => void }) {
   const { data: departments = [] } = useDepartmentOptions();
   const { data: managers = [] } = useManagers();
   const { data: employees = [] } = useEmployees();
-  const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPERADMIN';
+  const canEditPage1 = usePageEdit('hr_leave');
+  const isAdmin =
+    canEditPage1 ||
+    user?.role === 'ADMIN' || user?.role === 'SUPERADMIN';
   const isSuperAdmin = user?.role === 'SUPERADMIN';
 
   const employeeId = user?.employeeId ?? '';

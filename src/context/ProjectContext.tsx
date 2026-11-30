@@ -91,7 +91,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Compute effective permitted firms for filtering based on active project
     const effectivePermittedFirms = useMemo(() => {
-        const isAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN' || user?.administrate === true;
+        const isAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'HO' || user?.administrate === true;
         if (!selectedProject || selectedProject.id === 'all') {
             if (isAdmin) return undefined;
             return user?.firm_access && user.firm_access.length > 0 ? user.firm_access : [];
@@ -117,7 +117,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
         setLoadingProjects(true);
         try {
-            const isAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN' || user?.administrate === true;
+            const isAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'HO' || user?.administrate === true;
             const permittedFirms = isAdmin ? undefined : (user?.firm_access && user.firm_access.length > 0 ? user.firm_access : ['__NONE__']);
 
             const masterOptions = await fetchMasterOptions(permittedFirms);

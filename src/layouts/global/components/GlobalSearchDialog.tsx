@@ -47,7 +47,9 @@ import {
 
 export const GlobalSearchDialog: React.FC = () => {
   const { isSearchOpen, setIsSearchOpen } = usePlatform();
-  const { indentSheet } = useSheets();
+  const sheets = useSheets();
+  // reading the field is what loads it, so only do that while the dialog is open
+  const indentSheet = isSearchOpen ? sheets.indentSheet : undefined;
   const [poList, setPoList] = useState<PoMasterSheet[]>([]);
   const [masterDataState, setMasterDataState] = useState<any>(null);
   const [shouldRender, setShouldRender] = useState(false);

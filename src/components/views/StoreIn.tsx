@@ -1,5 +1,5 @@
 import type { ColumnDef, Row } from '@tanstack/react-table';
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import DataTable from '../element/DataTable';
 import { z } from 'zod';
 import { useForm, useFieldArray } from 'react-hook-form';
@@ -23,6 +23,8 @@ import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 import { Tabs, TabsContent } from '../ui/tabs';
 import { useAuth } from '@/context/AuthContext';
+import { fetchPaged } from '@/lib/serverPage';
+import { useServerTable } from '@/hooks/useServerTable';
 import { hasPageAccess } from '@/components/element/PermissionGuard';
 import Heading from '../element/Heading';
 import { formatDate, formatDateTime, parseCustomDate, getPublicFileUrl } from '@/lib/utils';
@@ -255,20 +257,36 @@ export default () => {
     const [productOptions, setProductOptions] = useState<{ label: string; value: string }[]>([]);
     const [deleteTarget, setDeleteTarget] = useState<StoreInHistoryData | null>(null);
 
+    // History: only the visible page comes from the server.
+    const history = useServerTable<StoreInRecord>(
+        (request) => fetchPaged(
+            effectivePermittedFirms,
+            { not_null__actual6: 'true', nstarts__lift_number: 'DIRECT-' },
+            request,
+            (paging) => fetchStoreInRecords(effectivePermittedFirms, undefined, paging),
+        ),
+        [effectivePermittedFirms],
+    );
+
     const fetchAllData = async () => {
+        history.reload();
         setIndentLoading(true);
         setReceivedLoading(true);
         try {
             // Pass permitted firms to the service for backend-level filtering
             const permittedFirms = effectivePermittedFirms;
             const [storeIns, directIns, masterData] = await Promise.all([
-                fetchStoreInRecords(permittedFirms),
+                fetchPaged(
+                    permittedFirms,
+                    { is_null__actual6: 'true' },
+                    { page: 1, limit: 'all' },
+                    (paging) => fetchStoreInRecords(permittedFirms, undefined, paging),
+                ).then((res) => res.rows),
                 fetchDirectRecords(permittedFirms),
                 fetchMasterOptions()
             ]);
             setStoreInRecords(storeIns);
             setDirectData(directIns);
-            updateAll(true);
 
             // Populate master options
             if (masterData) {
@@ -336,7 +354,7 @@ export default () => {
         );
 
         // Display standard procurement records (actual6 set, NO Direct prefix)
-        const historyItems = filteredByFirm.filter(i => i.actual6 !== '' && !i.liftNumber.startsWith('DIRECT-'));
+        const historyItems = history.rows;
 
         setHistoryData(historyItems.map((i) => ({
             id: i.id,
@@ -389,7 +407,7 @@ export default () => {
         })));
 
         // Note: directData is now set directly in fetchAllData from the new table
-    }, [storeInRecords, user?.firmNameMatch, effectivePermittedFirms]);
+    }, [storeInRecords, user?.firmNameMatch, effectivePermittedFirms, history.rows]);
 
     const textWrapCell = ({ getValue }: { getValue: () => any }) => {
         const value = getValue();
@@ -714,8 +732,12 @@ export default () => {
     const productPhotoAttachment = useAttachmentUpload(uploadProductPhoto);
 
     // Reset form when dialog closes
+    const wasDialogOpen = useRef(false);
     useEffect(() => {
-        if (!openDialog) {
+        if (openDialog) {
+            wasDialogOpen.current = true;
+        } else if (wasDialogOpen.current) {
+            wasDialogOpen.current = false;
             form.reset();
             challanAttachment.reset();
             productPhotoAttachment.reset();
@@ -1022,7 +1044,7 @@ export default () => {
                         subtext="Receive items from purchase orders"
                         tabs
                         pendingCount={tableData.length}
-                        historyCount={historyData.length}
+                        historyCount={history.total}
                         directCount={directData.length}
                         directValue="direct"
                         action={
@@ -1401,9 +1423,10 @@ export default () => {
                     <TabsContent value="history">
                         <DataTable
                             data={historyData}
+                            server={history.server}
                             columns={historyColumns}
                             searchFields={['productName', 'billNo', 'indentNo', 'vendorName', 'poNumber']}
-                            dataLoading={receivedLoading}
+                            dataLoading={history.loading}
                         />
                     </TabsContent>
                     <TabsContent value="direct">
@@ -1905,7 +1928,6 @@ export default () => {
                     setStoreInRecords(prev => prev.filter(r => r.id !== targetId));
                     setHistoryData(prev => prev.filter(r => r.id !== targetId));
                     await fetchAllData();
-                    updateAll(true);
                 }}
             />
         </div>

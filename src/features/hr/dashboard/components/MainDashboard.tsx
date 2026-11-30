@@ -1016,6 +1016,36 @@ const MainDashboard = () => {
           </div>
         </div>
 
+        {/* Upcoming Birthdays */}
+        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+          <div className="border-b border-border px-5 py-4">
+            <h2 className="text-[14px] font-semibold">🎂 Upcoming Birthdays</h2>
+            <p className="text-[11px] text-muted-foreground">Next 30 days</p>
+          </div>
+          {data?.upcomingBirthdays?.length ? (
+            <ul className="max-h-72 divide-y divide-border overflow-y-auto">
+              {data.upcomingBirthdays.map((b, i) => (
+                <li key={`${b.name}-${i}`} className="flex items-center justify-between gap-3 px-5 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-semibold">{b.name}</p>
+                    <p className="text-[11px] text-muted-foreground">{b.department ?? '—'}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-[12px] font-semibold">{b.date}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {b.daysLeft === 0 ? 'Today' : b.daysLeft === 1 ? 'Tomorrow' : `in ${b.daysLeft} days`}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-5 py-6 text-center text-[12px] text-muted-foreground">
+              No birthdays in the next 30 days.
+            </p>
+          )}
+        </div>
+
         {/* Recent Joinings + Recent Candidates */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">

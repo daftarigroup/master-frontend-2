@@ -66,7 +66,11 @@ function EmpStatusBadge({ status }: { status: string }) {
   );
 }
 
-export default function AllTransactionsTab() {
+export default function AllTransactionsTab({
+  inProject,
+}: {
+  inProject: (employeeId: string) => boolean;
+}) {
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
@@ -83,7 +87,9 @@ export default function AllTransactionsTab() {
     dept: appliedDept || undefined,
   });
 
-  const paidEmployees = (employees ?? []).filter((e) => e.paidPayslipCount > 0);
+  const paidEmployees = (employees ?? []).filter(
+    (e) => e.paidPayslipCount > 0 && inProject(e.employeeId)
+  );
 
   const filteredEmployees = statusFilter
     ? paidEmployees.filter((e) =>

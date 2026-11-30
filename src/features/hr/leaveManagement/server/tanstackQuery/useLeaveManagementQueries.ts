@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 // HR Leave Management TanStack Query Hooks
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppSelector } from '@/store/hook';
@@ -94,6 +95,10 @@ export const useUpdateLeaveStatus = () => {
        * caller's active tenant — see resolveActAsTenant. */
       actAsTenantId?: string;
     }) => updateLeaveStatus(id, status, remarks, leaveDays, taskDecisions, actAsTenantId),
+    onError: (err: unknown) => {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(message ?? 'Could not update the leave request');
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['hr', 'leaveManagement'] });
     },

@@ -20,6 +20,8 @@ import AddEventModal, {
   type CalendarEventType,
 } from './AddEventModal';
 import EventDetailModal from './EventDetailModal';
+import { useEmployees } from '../../employee/server/tanstackQuery/useEmployeeQueries';
+import { employeeDateEvents } from './employeeDates';
 
 const STORAGE_KEY = 'hr_company_calendar_events';
 
@@ -61,6 +63,18 @@ const typeColorMap: Record<
     text: 'text-purple-700',
     border: 'border-purple-200',
     dot: 'bg-purple-500',
+  },
+  birthday: {
+    bg: 'bg-pink-50',
+    text: 'text-pink-700',
+    border: 'border-pink-200',
+    dot: 'bg-pink-500',
+  },
+  joining: {
+    bg: 'bg-emerald-50',
+    text: 'text-emerald-700',
+    border: 'border-emerald-200',
+    dot: 'bg-emerald-500',
   },
   meeting: {
     bg: 'bg-amber-50',
@@ -207,10 +221,18 @@ const MainCompanyCalendar = () => {
     );
   };
 
+  // Employee dates are derived from the directory, never saved with the other events
+  const { data: employees, isError: employeesFailed } = useEmployees();
+  const year = currentDate.getFullYear();
+  const allEvents = useMemo(
+    () => [...events, ...employeeDateEvents(employees ?? [], year)],
+    [events, employees, year]
+  );
+
   const filteredEvents = useMemo(() => {
-    if (filterType === 'all') return events;
-    return events.filter((e) => e.type === filterType);
-  }, [events, filterType]);
+    if (filterType === 'all') return allEvents;
+    return allEvents.filter((e) => e.type === filterType);
+  }, [allEvents, filterType]);
 
   const getEventsForDay = (day: number): CalendarEvent[] => {
     const dateStr = `${currentDate.getFullYear()}-${String(
@@ -252,15 +274,17 @@ const MainCompanyCalendar = () => {
     const year = currentDate.getFullYear();
     const month = currentDate.getMonth() + 1;
     const prefix = `${year}-${String(month).padStart(2, '0')}`;
-    const thisMonthEvents = events.filter((e) => e.date.startsWith(prefix));
+    const thisMonthEvents = allEvents.filter((e) => e.date.startsWith(prefix));
     return {
       total: thisMonthEvents.length,
       holidays: thisMonthEvents.filter((e) => e.type === 'holiday').length,
       events: thisMonthEvents.filter((e) => e.type === 'event').length,
       celebrations: thisMonthEvents.filter((e) => e.type === 'celebration').length,
       meetings: thisMonthEvents.filter((e) => e.type === 'meeting').length,
+      birthdays: thisMonthEvents.filter((e) => e.type === 'birthday').length,
+      joinings: thisMonthEvents.filter((e) => e.type === 'joining').length,
     };
-  }, [events, currentDate]);
+  }, [allEvents, currentDate]);
 
   return (
     <div className="space-y-6">
@@ -333,6 +357,23 @@ const MainCompanyCalendar = () => {
               >
                 Events ({monthEventStats.events})
               </button>
+              {(
+                [
+                  ['birthday', 'Birthdays', monthEventStats.birthdays, 'bg-pink-600'],
+                  ['joining', 'Joinings', monthEventStats.joinings, 'bg-emerald-600'],
+                ] as const
+              ).map(([type, label, count, active]) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setFilterType(type)}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    filterType === type ? `${active} text-white shadow-xs` : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  {label} ({count})
+                </button>
+              ))}
             </div>
 
             {/* Navigation Arrows */}
@@ -461,6 +502,15 @@ const MainCompanyCalendar = () => {
             <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
             <span>Meeting</span>
           </div>
+          <div className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-pink-500" />
+            <span>Birthday</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+            <span>Joining Date</span>
+          </div>
+          {employeesFailed && <span className="text-rose-600">Couldn't load employee dates.</span>}
           <span className="ml-auto hidden text-[11px] text-gray-400 sm:inline">
             Click on any date to quickly add an event
           </span>

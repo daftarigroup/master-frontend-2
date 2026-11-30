@@ -21,6 +21,8 @@ import { createRoot } from 'react-dom/client';
 import { AuthProvider, useAuth } from '@/context/AuthContext.tsx';
 import { ProjectProvider } from './context/ProjectContext';
 import ProjectGuard from './app/guards/ProjectGuard';
+import ViewOnlyGuard from './app/guards/ViewOnlyGuard';
+import { getOrderedNavConfig } from '@/layouts/global/config/navConfig';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 import App from './App';
@@ -78,6 +80,8 @@ import type { UserPermissions } from './types/sheets';
 import { hasPageAccess } from './components/element/PermissionGuard';
 import Loading from './components/views/Loading';
 const ManageUsers = React.lazy(() => import('./components/views/ManageUsers'));
+const RaiseQuery = React.lazy(() => import('./features/query/RaiseQuery'));
+const QueryTracker = React.lazy(() => import('./features/query/QueryTracker'));
 const CreatePO = React.lazy(() => import('./components/views/CreatePO'));
 const PendingIndents = React.lazy(() => import('./components/views/PendingIndents'));
 const Order = React.lazy(() => import('./components/views/Order'));
@@ -164,6 +168,7 @@ import {
     HrIndentPage,
     HrFindEnquiryPage,
     HrEmployeePage,
+    HrHeadOfficePage,
     HrDeploymentPage,
     HrMarkAttendancePage,
     PublicAttendanceKioskPage,
@@ -225,25 +230,35 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return loggedIn ? children : <Navigate to="/login" />;
 }
 
+/** First page of the system the user may open, when they asked for a system landing page they don't have. */
+function firstAllowedPath(user: any, pathname: string): string {
+    const system = getOrderedNavConfig().find((sys) => sys.dashboardPath === pathname);
+    const item = system?.groups
+        .flatMap((g) => g.items)
+        .find((it) => !it.hidden && it.path !== pathname && it.gateKey &&
+            hasPageAccess(user, undefined, 'VIEW', it.gateKey as keyof UserPermissions));
+    return item?.path ?? '/';
+}
+
 function GatedRoute({
     children,
     page,
     identifier,
-    requiredMode = 'VIEW',
 }: {
     children: React.ReactNode;
     page?: string;
     identifier?: keyof UserPermissions;
-    requiredMode?: 'VIEW' | 'EDIT';
 }) {
     const { user } = useAuth();
+    const { pathname } = useLocation();
     if (!page && !identifier) return <>{children}</>;
 
-    const isPermitted = hasPageAccess(user, page, requiredMode, identifier);
-    if (!isPermitted) {
-        return <Navigate to="/" replace />;
+    if (!hasPageAccess(user, page, 'VIEW', identifier)) {
+        return <Navigate to={firstAllowedPath(user, pathname)} replace />;
     }
-    return <>{children}</>;
+    // Head Office is decided by role, so it has no View/Edit tick to lock on
+    const locked = identifier !== ('headOffice' as keyof UserPermissions) && !hasPageAccess(user, page, 'EDIT', identifier);
+    return <ViewOnlyGuard locked={locked}>{children}</ViewOnlyGuard>;
 }
 
 function firmMatchesAccess(record: any, user: any) {
@@ -1091,6 +1106,13 @@ if (rootElement) {
                                 <Route index element={<GlobalDashboard />} />
                                 <Route path="dashboard" element={<GlobalDashboard />} />
 
+                                {/* QUERY SYSTEM */}
+                                <Route path="query">
+                                    <Route index element={<Navigate to="/query/raise" replace />} />
+                                    <Route path="raise" element={<RaiseQuery />} />
+                                    <Route path="tracker" element={<QueryTracker />} />
+                                </Route>
+
                                 {/* Layer 2 STORE & INVENTORY SYSTEM MODULE */}
                                 <Route path="store" element={<StoreSystemLayout />}>
                                     <Route index element={<Navigate to="/store/dashboard" replace />} />
@@ -1115,7 +1137,7 @@ if (rootElement) {
                                     <Route path="procurement/create-po" element={<GatedRoute identifier="createPo"><CreatePO /></GatedRoute>} />
                                     <Route path="procurement/po-history" element={<GatedRoute identifier="poHistory"><Order /></GatedRoute>} />
                                     <Route path="procurement/lifting" element={<GatedRoute identifier="ordersView"><GetLift /></GatedRoute>} />
-                                    <Route path="procurement/transport-log-book" element={<GatedRoute identifier="ordersView"><TransportLogBook /></GatedRoute>} />
+                                    <Route path="procurement/transport-log-book" element={<GatedRoute identifier="transportLogBook"><TransportLogBook /></GatedRoute>} />
 
                                     {/* Receipts Sub-Routes */}
                                     <Route path="receipts/store-in" element={<GatedRoute identifier="storeIn"><StoreIn /></GatedRoute>} />
@@ -1200,8 +1222,9 @@ if (rootElement) {
                                     <Route path="indent" element={<GatedRoute identifier="hrIndent"><HrIndentPage /></GatedRoute>} />
                                     <Route path="find-enquiry" element={<GatedRoute identifier="hrCandidate"><HrFindEnquiryPage /></GatedRoute>} />
                                     <Route path="employee" element={<GatedRoute identifier="hrEmployee"><HrEmployeePage /></GatedRoute>} />
-                                    <Route path="deployment" element={<GatedRoute identifier="hrEmployee"><HrDeploymentPage /></GatedRoute>} />
-                                    <Route path="mark-attendance" element={<GatedRoute identifier="hrAttendance"><HrMarkAttendancePage /></GatedRoute>} />
+                                        <Route path="head-office" element={<GatedRoute identifier={'headOffice' as keyof UserPermissions}><HrHeadOfficePage /></GatedRoute>} />
+                                    <Route path="deployment" element={<GatedRoute identifier="hrDeployment"><HrDeploymentPage /></GatedRoute>} />
+                                    <Route path="mark-attendance" element={<GatedRoute identifier="hrMarkAttendance"><HrMarkAttendancePage /></GatedRoute>} />
                                     <Route path="attendance" element={<GatedRoute identifier="hrAttendance"><HrAttendancePage /></GatedRoute>} />
                                     <Route path="leave" element={<GatedRoute identifier="hrLeave"><HrLeavePage /></GatedRoute>} />
                                     <Route path="gate-pass" element={<GatedRoute identifier="hrGatePass"><HrGatePassPage /></GatedRoute>} />
@@ -1209,11 +1232,11 @@ if (rootElement) {
                                     <Route path="advance/loan/:advanceId" element={<GatedRoute identifier="hrAdvance"><HrLoanTransactionPage /></GatedRoute>} />
                                     <Route path="salary-management" element={<GatedRoute identifier="hrSalary"><HrSalaryManagementPage /></GatedRoute>} />
                                     <Route path="salary-management/:employeeId" element={<GatedRoute identifier="hrSalary"><HrSalaryDetailPage /></GatedRoute>} />
-                                    <Route path="after-joining" element={<GatedRoute identifier="hrEmployee"><HrAfterJoiningPage /></GatedRoute>} />
-                                    <Route path="after-leaving" element={<GatedRoute identifier="hrEmployee"><HrAfterLeavingPage /></GatedRoute>} />
+                                    <Route path="after-joining" element={<GatedRoute identifier="hrAfterJoining"><HrAfterJoiningPage /></GatedRoute>} />
+                                    <Route path="after-leaving" element={<GatedRoute identifier="hrAfterLeaving"><HrAfterLeavingPage /></GatedRoute>} />
                                     <Route path="letter-formatter" element={<GatedRoute identifier="hrLetter"><HrLetterFormatterPage /></GatedRoute>} />
                                     <Route path="calendar" element={<GatedRoute identifier="hrCalendar"><HrCalendarPage /></GatedRoute>} />
-                                    <Route path="social-site" element={<GatedRoute identifier="hrCandidate"><HrSocialSitePage /></GatedRoute>} />
+                                    <Route path="social-site" element={<GatedRoute identifier="hrSocialSite"><HrSocialSitePage /></GatedRoute>} />
                                     {/* <Route path="reports" element={<HrReportsPage />} /> */}
                                 </Route>
 
@@ -1222,7 +1245,7 @@ if (rootElement) {
                                     <Route index element={<Navigate to="/asset/dashboard" replace />} />
                                     <Route path="dashboard" element={<GatedRoute identifier="assetDash"><AssetDashboardPage /></GatedRoute>} />
                                     <Route path="onboarding" element={<GatedRoute identifier="assetOnboarding"><EquipmentOnboardingPage /></GatedRoute>} />
-                                    <Route path="equipment" element={<GatedRoute identifier="assetAll"><EquipmentMasterPage /></GatedRoute>} />
+                                    <Route path="equipment" element={<GatedRoute identifier="assetEquipment"><EquipmentMasterPage /></GatedRoute>} />
                                     <Route path="equipment/:id/cost" element={<GatedRoute identifier="assetCost"><CostTrackingPage /></GatedRoute>} />
                                     <Route path="costs" element={<GatedRoute identifier="assetCost"><FleetCostsPage /></GatedRoute>} />
                                     <Route path="assets" element={<GatedRoute identifier="assetAll"><AssetListPage /></GatedRoute>} />

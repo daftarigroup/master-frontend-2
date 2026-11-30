@@ -40,6 +40,10 @@ export interface EmployeePayload {
   companyName?: string;
   joiningPlace?: string;
   attendanceMode?: string;
+  timingType?: string;
+  dob?: string;
+  shiftStart?: string;
+  shiftEnd?: string;
   offeredCTC?: string;
   monthlySalary?: number;
   probationMonths?: number;
@@ -192,6 +196,10 @@ export interface BulkImportRow {
   bankAccount?: string;
   ifscCode?: string;
   monthlySalary?: number;
+  timingType?: 'Site' | 'Office';
+  dob?: string;
+  shiftStart?: string;
+  shiftEnd?: string;
   // Set only on a resubmit of a row previously reported in
   // pendingLinkConfirmations, after the admin reviewed and approved the diff.
   confirmAccountLinkOverwrite?: boolean;

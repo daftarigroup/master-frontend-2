@@ -22,6 +22,8 @@ import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import { Users, PenSquare, CheckSquare, Trash } from 'lucide-react';
 import { Tabs, TabsContent } from '../ui/tabs';
 import { useAuth } from '@/context/AuthContext';
+import { fetchPaged } from '@/lib/serverPage';
+import { useServerTable } from '@/hooks/useServerTable';
 import { useSheets } from '@/context/SheetsContext';
 import Heading from '../element/Heading';
 import { Pill } from '../ui/pill';
@@ -74,7 +76,6 @@ export default () => {
     const [selectedIndent, setSelectedIndent] = useState<RateApprovalData | null>(null);
     const [selectedHistory, setSelectedHistory] = useState<HistoryData | null>(null);
     const [tableData, setTableData] = useState<RateApprovalData[]>([]);
-    const [historyData, setHistoryData] = useState<HistoryData[]>([]);
     const [openDialog, setOpenDialog] = useState(false);
     const [dataLoading, setDataLoading] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState<HistoryData | null>(null);
@@ -93,23 +94,22 @@ export default () => {
         }
     };
 
-    const fetchCompletedApprovals = async () => {
-        try {
-            setDataLoading(true);
-            const data = await fetchCompletedManagementApprovals(effectivePermittedFirms);
-            setHistoryData(data as any);
-        } catch (err) {
-            console.error('Error fetching completed approvals:', err);
-            toast.error('Failed to fetch completed approvals');
-        } finally {
-            setDataLoading(false);
-        }
-    };
+    // History: only the visible page comes from the server.
+    const history = useServerTable<HistoryData>(
+        (request) => fetchPaged(
+            effectivePermittedFirms,
+            { not_null__planned4: 'true', exclude__vendor_type: 'Reject', exclude__status: 'Rejected', any__: 'approved_vendor_name' },
+            request,
+            async (paging) => (await fetchCompletedManagementApprovals(effectivePermittedFirms, paging)) as unknown as HistoryData[],
+        ),
+        [effectivePermittedFirms],
+    );
+    const historyData = history.rows;
+    const fetchCompletedApprovals = async () => history.reload();
 
     useEffect(() => {
         if (user?.username) {
             fetchPendingApprovals();
-            fetchCompletedApprovals();
         }
     }, [user?.username, effectivePermittedFirms]);
 
@@ -284,7 +284,6 @@ export default () => {
             // Refresh both tables and global sheets context
             fetchPendingApprovals();
             fetchCompletedApprovals();
-            updateAll(true);
         } catch (error) {
             console.error('Error approving vendor:', error);
             toast.error('Failed to update vendor');
@@ -319,7 +318,6 @@ export default () => {
 
             // Refresh history table and global sheets context
             fetchCompletedApprovals();
-            updateAll(true);
         } catch (err) {
             console.error('Error updating rate:', err);
             toast.error('Failed to update vendor');
@@ -340,7 +338,7 @@ export default () => {
                         subtext="Approve rates the updated vendors"
                         tabs
                         pendingCount={tableData.length}
-                        historyCount={historyData.length}
+                        historyCount={history.total}
                     >
                         <Users size={50} className="text-primary" />
                     </Heading>
@@ -355,9 +353,10 @@ export default () => {
                     <TabsContent value="history">
                         <DataTable
                             data={historyData}
+                            server={history.server}
                             columns={historyColumns}
                             searchFields={['product', 'indenter', 'firmNameMatch']}
-                            dataLoading={dataLoading}
+                            dataLoading={history.loading}
                         />
                     </TabsContent>
                 </Tabs>
@@ -551,7 +550,6 @@ export default () => {
                     await resetIndentStage(targetId, 'management_approval');
                     toast.success(`Management approval details for Indent ${indentNum} deleted and reset`);
                     setDeleteTarget(null);
-                    setHistoryData(prev => prev.filter(r => r.id !== targetId));
                     await fetchPendingApprovals();
                     await fetchCompletedApprovals();
                 }}

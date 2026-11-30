@@ -23,6 +23,9 @@ import { Textarea } from '../ui/textarea';
 import { Calculator, Search, Trash } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { useAuth } from '@/context/AuthContext';
+import { fetchPaged } from '@/lib/serverPage';
+import { useServerTable } from '@/hooks/useServerTable';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useProject } from '@/context/ProjectContext';
 import { hasPageAccess } from '@/components/element/PermissionGuard';
 import Heading from '../element/Heading';
@@ -46,14 +49,32 @@ export default function TallyEntry() {
     const [dataLoading, setDataLoading] = useState(true);
     const [selectedItem, setSelectedItem] = useState<TallyEntryRecord | null>(null);
     const [openDialog, setOpenDialog] = useState(false);
-    const [selectedPartyName, setSelectedPartyName] = useState<string>('all');
-    const [searchTerm, setSearchTerm] = useState('');
     const [deleteTarget, setDeleteTarget] = useState<TallyEntryRecord | null>(null);
 
+    const [selectedPartyName, setSelectedPartyName] = useState<string>('all');
+    const [searchTerm, setSearchTerm] = useState('');
+    const historySearch = useDebouncedValue(searchTerm.trim(), 350);
+    // History: only the visible page comes from the server.
+    const history = useServerTable<TallyEntryRecord>(
+        (request) => fetchPaged(
+            effectivePermittedFirms || [],
+            { not_null__planned4: 'true', not_null__actual4: 'true', ...(selectedPartyName !== 'all' ? { party_name: selectedPartyName } : {}) },
+            { ...request, anyq: request.anyq || historySearch || undefined },
+            (paging) => fetchTallyEntryRecords(effectivePermittedFirms || [], paging),
+        ),
+        [effectivePermittedFirms, selectedPartyName, historySearch],
+    );
+
     const fetchData = async () => {
+        history.reload();
         setDataLoading(true);
         try {
-            const records = await fetchTallyEntryRecords(effectivePermittedFirms || []);
+            const { rows: records } = await fetchPaged(
+                effectivePermittedFirms || [],
+                { not_null__planned4: 'true', is_null__actual4: 'true' },
+                { page: 1, limit: 'all' },
+                (paging) => fetchTallyEntryRecords(effectivePermittedFirms || [], paging),
+            );
             setAllData(records);
         } catch (error) {
             console.error('Failed to fetch tally entry records:', error);
@@ -71,18 +92,17 @@ export default function TallyEntry() {
         return allData.filter(i => i.planned4 && !i.actual4);
     }, [allData]);
 
-    const historyData = useMemo(() => {
-        return allData.filter(i => i.planned4 && i.actual4);
-    }, [allData]);
+    const historyData = history.rows;
 
     // Get unique party names for filter
     const partyNames = useMemo(() => {
-        const allParties = allData
+        const allParties = [...allData, ...history.rows]
             .map(item => item.partyName)
+            .concat(selectedPartyName === 'all' ? [] : [selectedPartyName])
             .filter(Boolean);
 
         return ['all', ...Array.from(new Set(allParties))];
-    }, [allData]);
+    }, [allData, history.rows, selectedPartyName]);
 
     // Filter data based on selected party and search term
     const filteredPendingData = useMemo(() => {
@@ -103,23 +123,7 @@ export default function TallyEntry() {
         return filtered;
     }, [pendingData, selectedPartyName, searchTerm]);
 
-    const filteredHistoryData = useMemo(() => {
-        let filtered = historyData;
-        if (selectedPartyName !== 'all') {
-            filtered = filtered.filter(item => item.partyName === selectedPartyName);
-        }
-        if (searchTerm) {
-            const term = searchTerm.toLowerCase();
-            filtered = filtered.filter(item =>
-                item.indentNumber.toLowerCase().includes(term) ||
-                item.productName.toLowerCase().includes(term) ||
-                item.billNo.toLowerCase().includes(term) ||
-                (item.partyName && item.partyName.toLowerCase().includes(term)) ||
-                item.firmNameMatch.toLowerCase().includes(term)
-            );
-        }
-        return filtered;
-    }, [historyData, selectedPartyName, searchTerm]);
+    const filteredHistoryData = historyData;
 
     const canEditTally = hasPageAccess(user as any, 'tally_entry', 'EDIT', 'takeEntryByTelly');
 
@@ -400,7 +404,7 @@ export default function TallyEntry() {
                         subtext="Process tally entries and manage status"
                         tabs
                         pendingCount={pendingData.length}
-                        historyCount={historyData.length}
+                        historyCount={history.total}
                     >
                         <Calculator size={50} className="text-primary" />
                     </Heading>
@@ -457,9 +461,10 @@ export default function TallyEntry() {
                     <TabsContent value="history">
                         <DataTable
                             data={filteredHistoryData}
+                            server={history.server}
                             columns={historyColumns}
                             searchFields={['indentNumber', 'productName', 'partyName', 'billNo', 'status1', 'firmNameMatch']}
-                            dataLoading={dataLoading}
+                            dataLoading={history.loading}
                         />
                     </TabsContent>
                 </Tabs>

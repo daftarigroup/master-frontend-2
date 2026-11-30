@@ -1,4 +1,5 @@
 import { apiClient, storeApi } from '@/lib/apiClient';
+import type { Paging } from '@/lib/serverPage';
 import { hasNoFirmAccess, normalizeFirmAccess } from '@/lib/firmAccess';
 import { uploadFile } from '@/lib/fetchers';
 
@@ -59,7 +60,7 @@ export type FullKittingRecord = FullkittingRecord;
  * Fetch all full kitting records from REST API
  * @param permittedFirms Optional array of firm IDs to filter by
  */
-export async function fetchFullkittingRecords(permittedFirms?: string[]): Promise<FullkittingRecord[]> {
+export async function fetchFullkittingRecords(permittedFirms?: string[], paging?: Paging): Promise<FullkittingRecord[]> {
     try {
         if (hasNoFirmAccess(permittedFirms)) return [];
         const firms = normalizeFirmAccess(permittedFirms);
@@ -79,7 +80,8 @@ export async function fetchFullkittingRecords(permittedFirms?: string[]): Promis
             }
         }
 
-        const res: any = await apiClient.get('/store/entity/fullkitting', { params });
+        const res: any = await apiClient.get('/store/entity/fullkitting', { params: { ...params, ...paging?.params } });
+        if (paging) paging.total = Number(res.total) || 0;
         const data = res?.data || [];
 
         return data.map((r: any) => ({

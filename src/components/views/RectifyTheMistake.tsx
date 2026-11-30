@@ -23,6 +23,8 @@ import { Textarea } from '../ui/textarea';
 import { Calculator } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { useAuth } from '@/context/AuthContext';
+import { fetchPaged } from '@/lib/serverPage';
+import { useServerTable } from '@/hooks/useServerTable';
 import { hasPageAccess } from '@/components/element/PermissionGuard';
 import Heading from '../element/Heading';
 import { Pill } from '../ui/pill';
@@ -41,10 +43,27 @@ export default function RectifyTheMistake() {
     const [selectedItem, setSelectedItem] = useState<TallyEntryRecord | null>(null);
     const [openDialog, setOpenDialog] = useState(false);
 
+    // History: only the visible page comes from the server.
+    const history = useServerTable<TallyEntryRecord>(
+        (request) => fetchPaged(
+            user?.firm_access || [],
+            { not_null__planned2: 'true', not_null__actual2: 'true' },
+            request,
+            (paging) => fetchTallyEntryRecords(user?.firm_access || [], paging),
+        ),
+        [user?.firm_access],
+    );
+
     const fetchData = async () => {
+        history.reload();
         setDataLoading(true);
         try {
-            const records = await fetchTallyEntryRecords(user?.firm_access || []);
+            const { rows: records } = await fetchPaged(
+                user?.firm_access || [],
+                { not_null__planned2: 'true', is_null__actual2: 'true' },
+                { page: 1, limit: 'all' },
+                (paging) => fetchTallyEntryRecords(user?.firm_access || [], paging),
+            );
             setAllData(records);
         } catch (error) {
             console.error('Failed to fetch tally entry records:', error);
@@ -62,9 +81,7 @@ export default function RectifyTheMistake() {
         return allData.filter(i => i.planned2 && !i.actual2);
     }, [allData]);
 
-    const historyData = useMemo(() => {
-        return allData.filter(i => i.planned2 && i.actual2);
-    }, [allData]);
+    const historyData = history.rows;
 
     const canEditRectify = hasPageAccess(user as any, 'audits', 'EDIT', 'rectifyTheMistake');
 
@@ -274,7 +291,7 @@ export default function RectifyTheMistake() {
                         subtext="Process tally entries and manage status"
                         tabs
                         pendingCount={pendingData.length}
-                        historyCount={historyData.length}
+                        historyCount={history.total}
                     >
                         <Calculator size={50} className="text-primary" />
                     </Heading>
@@ -290,9 +307,10 @@ export default function RectifyTheMistake() {
                     <TabsContent value="history">
                         <DataTable
                             data={historyData}
+                            server={history.server}
                             columns={historyColumns}
                             searchFields={['indentNumber', 'productName', 'partyName', 'billNo', 'status1', 'firmNameMatch']}
-                            dataLoading={dataLoading}
+                            dataLoading={history.loading}
                         />
                     </TabsContent>
                 </Tabs>

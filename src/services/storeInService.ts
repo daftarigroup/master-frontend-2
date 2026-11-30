@@ -1,4 +1,5 @@
 import { apiClient, storeApi } from '@/lib/apiClient';
+import type { Paging } from '@/lib/serverPage';
 import { hasNoFirmAccess, filterByFirmAccess, normalizeFirmAccess } from '@/lib/firmAccess';
 import { uploadFile } from '@/lib/fetchers';
 
@@ -100,14 +101,123 @@ export interface LocationOption {
 
 // ==================== FETCH FUNCTIONS ====================
 
+function mapStoreInRow(r: any): StoreInRecord {
+    return {
+        id: r.id,
+        liftNumber: r.lift_number || '',
+        indentNo: r.indent_no || '',
+        billNo: r.bill_no || '',
+        vendorName: r.vendor_name || '',
+        productName: r.product_name || '',
+        qty: Number(r.qty) || 0,
+        typeOfBill: r.type_of_bill || '',
+        billAmount: Number(r.bill_amount) || 0,
+        paymentType: r.payment_type || '',
+        advanceAmountIfAny: Number(r.advance_amount_if_any) || 0,
+        photoOfBill: r.photo_of_bill || '',
+        transportationInclude: r.transportation_include || '',
+        transporterName: r.transporter_name || '',
+        amount: Number(r.amount) || 0,
+        planned6: r.planned6 || r.timestamp || '',
+        actual6: r.actual6 || '',
+        receivingStatus: r.receiving_status || '',
+        receivedQuantity: Number(r.received_quantity) || 0,
+        photoOfProduct: r.photo_of_product || '',
+        damageOrder: r.damage_order || '',
+        quantityAsPerBill: r.quantity_as_per_bill || '',
+        remark: r.remark || '',
+        location: r.location || '',
+        poDate: r.po_date || '',
+        poNumber: r.po_number || '',
+        vendor: r.vendor || '',
+        indentNumber: r.indent_number || '',
+        product: r.product || '',
+        uom: r.uom || '',
+        poCopy: r.po_copy || '',
+        billStatus: r.bill_status || '',
+        leadTimeToLiftMaterial: Number(r.lead_time_to_lift_material) || 0,
+        discountAmount: Number(r.discount_amount) || 0,
+        firmNameMatch: r.firm_name_match || r.firm_name || '',
+        timestamp: r.timestamp || '',
+        billNumber: r.bill_number || '',
+        unitOfMeasurement: r.unit_of_measurement || '',
+        priceAsPerPo: Number(r.rate) || 0,
+        rate: Number(r.rate) || 0,
+        priceAsPerPoCheck: r.bill_received2 || '',
+        vehicleNo: r.vehicle_no || '',
+        driverName: r.driver_name || '',
+        driverMobileNo: r.driver_mobile_no || '',
+        billRemark: r.bill_remark || '',
+        planned7: r.planned7 || '',
+        actual7: r.actual7 || '',
+        status: r.status || '',
+        billCopyAttached: r.bill_copy_attached || '',
+        reason: r.reason || '',
+        sendDebitNote: r.send_debit_note || '',
+        plannedHod: r.hod_planned || '',
+        actualHod: r.hod_actual || '',
+        hodStatus: r.hod_status || 'Pending',
+        hodRemark: r.hod_remark || '',
+        paymentTerms: r.payment_terms || '',
+        planned8: r.planned8 || '',
+        actual8: r.actual8 || '',
+        planned9: r.planned9 || '',
+        actual9: r.actual9 || '',
+        debitNoteCopy: r.debit_note_copy || '',
+        debitNoteNumber: r.debit_note_number || '',
+        statusPurchaser: r.status_purchaser || '',
+        billCopy: r.bill_copy || '',
+        returnCopy: r.return_copy || '',
+        planned10: r.planned10 || '',
+        actual10: r.actual10 || '',
+        planned11: r.planned11 || '',
+        actual11: r.actual11 || '',
+        billStatusNew: r.bill_status_new || '',
+        billImageStatus: r.bill_image_status || '',
+        challanNo: r.challan_no || '',
+        challanImage: r.challan_image || '',
+        receiverName: r.receiver_name || '',
+        firm_id: r.firm_id,
+        materialDate: r.material_date || null,
+    } as StoreInRecord;
+}
+
+/**
+ * One page of store-in rows (server-side pagination and search).
+ * `filters` takes the API's column filters, e.g. { not_null__actual7: 'true' }.
+ */
+export async function fetchStoreInPage(
+    permittedFirms: string[] | undefined,
+    filters: Record<string, string>,
+    request: { page: number; limit: number | 'all'; anyq?: string; order?: string }
+): Promise<{ rows: StoreInRecord[]; total: number }> {
+    if (hasNoFirmAccess(permittedFirms)) return { rows: [], total: 0 };
+    const firms = normalizeFirmAccess(permittedFirms);
+
+    const params: Record<string, any> = {
+        order: 'indent_no.desc',
+        with_count: 'true',
+        ...filters,
+        ...request,
+    };
+    if (firms) {
+        const ids = firms.filter(f => /^\d+$/.test(f)).map(Number);
+        const names = firms.filter(f => !/^\d+$/.test(f));
+        if (ids.length > 0) params['in__firm_id'] = ids.join(',');
+        else if (names.length > 0) params['in__firm_name_match'] = names.join(',');
+    }
+
+    const res: any = await apiClient.get('/store/entity/store_in', { params });
+    return { rows: (res.data || []).map(mapStoreInRow), total: Number(res.total) || 0 };
+}
+
 /**
  * Fetch all store-in records from REST API
  * @param permittedFirms Optional array of firm IDs/names to filter by
  */
 export async function fetchStoreInRecords(
     permittedFirms?: string[],
-    options?: { cursor?: string; limit?: number }
-): Promise<StoreInRecord[]> {
+    options?: { cursor?: string; limit?: number }, paging?: Paging): Promise<StoreInRecord[]> {
     try {
         if (hasNoFirmAccess(permittedFirms)) return [];
 
@@ -129,87 +239,11 @@ export async function fetchStoreInRecords(
             }
         }
 
-        const res: any = await apiClient.get('/store/entity/store_in', { params });
+        const res: any = await apiClient.get('/store/entity/store_in', { params: { ...params, ...paging?.params } });
+        if (paging) paging.total = Number(res.total) || 0;
         const data = res.data || [];
 
-        const mapped: StoreInRecord[] = data.map((r: any) => ({
-            id: r.id,
-            liftNumber: r.lift_number || '',
-            indentNo: r.indent_no || '',
-            billNo: r.bill_no || '',
-            vendorName: r.vendor_name || '',
-            productName: r.product_name || '',
-            qty: Number(r.qty) || 0,
-            typeOfBill: r.type_of_bill || '',
-            billAmount: Number(r.bill_amount) || 0,
-            paymentType: r.payment_type || '',
-            advanceAmountIfAny: Number(r.advance_amount_if_any) || 0,
-            photoOfBill: r.photo_of_bill || '',
-            transportationInclude: r.transportation_include || '',
-            transporterName: r.transporter_name || '',
-            amount: Number(r.amount) || 0,
-            planned6: r.planned6 || r.timestamp || '',
-            actual6: r.actual6 || '',
-            receivingStatus: r.receiving_status || '',
-            receivedQuantity: Number(r.received_quantity) || 0,
-            photoOfProduct: r.photo_of_product || '',
-            damageOrder: r.damage_order || '',
-            quantityAsPerBill: r.quantity_as_per_bill || '',
-            remark: r.remark || '',
-            location: r.location || '',
-            poDate: r.po_date || '',
-            poNumber: r.po_number || '',
-            vendor: r.vendor || '',
-            indentNumber: r.indent_number || '',
-            product: r.product || '',
-            uom: r.uom || '',
-            poCopy: r.po_copy || '',
-            billStatus: r.bill_status || '',
-            leadTimeToLiftMaterial: Number(r.lead_time_to_lift_material) || 0,
-            discountAmount: Number(r.discount_amount) || 0,
-            firmNameMatch: r.firm_name_match || r.firm_name || '',
-            timestamp: r.timestamp || '',
-            billNumber: r.bill_number || '',
-            unitOfMeasurement: r.unit_of_measurement || '',
-            priceAsPerPo: Number(r.rate) || 0,
-            rate: Number(r.rate) || 0,
-            priceAsPerPoCheck: r.bill_received2 || '',
-            vehicleNo: r.vehicle_no || '',
-            driverName: r.driver_name || '',
-            driverMobileNo: r.driver_mobile_no || '',
-            billRemark: r.bill_remark || '',
-            planned7: r.planned7 || '',
-            actual7: r.actual7 || '',
-            status: r.status || '',
-            billCopyAttached: r.bill_copy_attached || '',
-            reason: r.reason || '',
-            sendDebitNote: r.send_debit_note || '',
-            plannedHod: r.hod_planned || '',
-            actualHod: r.hod_actual || '',
-            hodStatus: r.hod_status || 'Pending',
-            hodRemark: r.hod_remark || '',
-            paymentTerms: r.payment_terms || '',
-            planned8: r.planned8 || '',
-            actual8: r.actual8 || '',
-            planned9: r.planned9 || '',
-            actual9: r.actual9 || '',
-            debitNoteCopy: r.debit_note_copy || '',
-            debitNoteNumber: r.debit_note_number || '',
-            statusPurchaser: r.status_purchaser || '',
-            billCopy: r.bill_copy || '',
-            returnCopy: r.return_copy || '',
-            planned10: r.planned10 || '',
-            actual10: r.actual10 || '',
-            planned11: r.planned11 || '',
-            actual11: r.actual11 || '',
-            billStatusNew: r.bill_status_new || '',
-            billImageStatus: r.bill_image_status || '',
-            challanNo: r.challan_no || '',
-            challanImage: r.challan_image || '',
-            receiverName: r.receiver_name || '',
-            firm_id: r.firm_id,
-            materialDate: r.material_date || null,
-        }));
+        const mapped: StoreInRecord[] = data.map(mapStoreInRow);
 
         return filterByFirmAccess(mapped, permittedFirms, {
             id: (row: any) => row.firm_id,

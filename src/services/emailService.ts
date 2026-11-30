@@ -21,10 +21,12 @@ export async function sendEmail({ to, subject, html }: EmailParams) {
 
     // 1. Try sending via backend Resend service endpoint
     try {
+        const token = localStorage.getItem('token') || localStorage.getItem('checklistToken');
         const response = await fetch(backendUrl, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
             },
             body: JSON.stringify({
                 from: 'poojaconstruction@send.daftarigroup.com',

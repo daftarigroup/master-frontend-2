@@ -4,7 +4,6 @@
  */
 export const GATEKEY_TO_PAGE_ID: Record<string, string> = {
     // Master Settings
-    administrate: 'manage_users',
     manageUsers: 'manage_users',
     manage_users: 'manage_users',
     masterRegistry: 'master_registry',
@@ -263,6 +262,22 @@ export const GATEKEY_TO_PAGE_ID: Record<string, string> = {
     pmsShareLogs: 'pms_share_logs',
     pms_share_logs: 'pms_share_logs',
     hr_reports: 'hr_reports',
+
+    // Pages that used to share one tick with another page
+    hrDeployment: 'hr_deployment',
+    hr_deployment: 'hr_deployment',
+    hrAfterJoining: 'hr_after_joining',
+    hr_after_joining: 'hr_after_joining',
+    hrAfterLeaving: 'hr_after_leaving',
+    hr_after_leaving: 'hr_after_leaving',
+    hrMarkAttendance: 'hr_mark_attendance',
+    hr_mark_attendance: 'hr_mark_attendance',
+    hrSocialSite: 'hr_social_site',
+    hr_social_site: 'hr_social_site',
+    assetEquipment: 'asset_equipment',
+    asset_equipment: 'asset_equipment',
+    transportLogBook: 'transport_log_book',
+    transport_log_book: 'transport_log_book',
 };
 
 /**
@@ -390,4 +405,11 @@ export const PAGE_ID_TO_GATEKEY: Record<string, string> = {
     pms_sub_billing: 'pmsSubBilling',
     pms_documents: 'pmsDocuments',
     pms_share_logs: 'pmsShareLogs',
+    hr_deployment: 'hrDeployment',
+    hr_after_joining: 'hrAfterJoining',
+    hr_after_leaving: 'hrAfterLeaving',
+    hr_mark_attendance: 'hrMarkAttendance',
+    hr_social_site: 'hrSocialSite',
+    asset_equipment: 'assetEquipment',
+    transport_log_book: 'transportLogBook',
 };

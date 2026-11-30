@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageEdit } from '@/hooks/usePageEdit';
 import {
   IconAlertTriangle,
   IconBriefcase,
@@ -29,7 +30,9 @@ import type { SalaryStructure } from '@/features/hr/mySalary/types/types';
 import AllTransactionsTab from '@/features/hr/salaryManagement/components/AllTransactionsTab';
 import { EmployeeStructureModal } from '@/features/hr/salaryManagement/components/EmployeeStructureModal';
 import MainPayPolicy from '@/features/hr/salaryManagement/components/MainPayPolicy';
+import { useProject } from '@/context/ProjectContext';
 import { ModalPortal } from '../../_shared/components';
+import { useProjectAssignments } from '../../deployment/server/tanstackQuery/useDeploymentQueries';
 import { resolveActAsTenant } from '@/features/organization/utils/actAsTenant';
 import { useAppSelector } from '@/store/hook';
 import { selectUserRole } from '@/store/slice/permissionsSlice';
@@ -623,7 +626,10 @@ export default function MainSalaryManagement() {
   const router = useRouter();
   const user = useAppSelector(selectUser);
   const role = useAppSelector(selectUserRole);
-  const isAdmin = role === Role.ADMIN || role === Role.SUPERADMIN;
+  const canEditPage = usePageEdit('hr_salary');
+  const isAdmin =
+    canEditPage ||
+    role === Role.ADMIN || role === Role.SUPERADMIN;
 
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -657,7 +663,20 @@ export default function MainSalaryManagement() {
   const generateMutation = useGeneratePayslip();
   const markPaidMutation = useMarkPayslipPaid();
 
-  const employees = data?.employees ?? [];
+  // '' = all projects, 'none' = not assigned, otherwise a project id
+  const [projectFilter, setProjectFilter] = useState('');
+  const { availableProjects } = useProject();
+  const assignmentsQuery = useProjectAssignments();
+  const projectByEmployee = new Map(
+    (assignmentsQuery.data ?? [])
+      .filter((a) => a.status === 'active' || a.status === 'on_leave')
+      .map((a) => [a.employeeId, String(a.projectId)])
+  );
+  const inProject = (employeeId: string) =>
+    !projectFilter || (projectByEmployee.get(employeeId) ?? 'none') === projectFilter;
+
+  // Everything below (stats, table, bulk actions, export) works on the chosen project only
+  const employees = (data?.employees ?? []).filter((e) => inProject(e.employeeId));
 
   const uniqueDepts = [
     ...new Set(employees.map((e) => e.department?.name).filter(Boolean)),
@@ -1034,6 +1053,50 @@ export default function MainSalaryManagement() {
           ))}
         </div>
       </div>
+
+      {activeTab !== 'pay-policy' && (
+        <div style={{ padding: '0 clamp(14px, 4vw, 28px) 16px' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600 }}>
+            Project
+            <select
+              value={projectFilter}
+              disabled={!assignmentsQuery.isSuccess || bulkLoading}
+              onChange={(e) => {
+                setProjectFilter(e.target.value);
+                // Never carry a selection into a bulk action on another project
+                setSelectedIds(new Set());
+              }}
+              style={{
+                height: 36,
+                minWidth: 220,
+                padding: '0 10px',
+                borderRadius: 9,
+                border: `1px solid ${T.border}`,
+                background: T.card,
+                color: T.fg,
+                fontSize: 12,
+                fontFamily: T.font,
+                cursor: 'pointer',
+              }}
+            >
+              <option value="">All Projects</option>
+              <option value="none">Not assigned to a project</option>
+              {availableProjects
+                .filter((p) => p.id !== 'all')
+                .map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {p.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {assignmentsQuery.isError && (
+            <span style={{ marginLeft: 10, fontSize: 12, color: T.mutedFg }}>
+              Couldn't load project assignments.
+            </span>
+          )}
+        </div>
+      )}
 
       {activeTab === 'payroll' && (
         <div style={{ padding: '0 clamp(14px, 4vw, 28px) 24px' }}>
@@ -2963,7 +3026,7 @@ export default function MainSalaryManagement() {
           )}
         </div>
       )}
-      {activeTab === 'all-transactions' && <AllTransactionsTab />}
+      {activeTab === 'all-transactions' && <AllTransactionsTab inProject={inProject} />}
       {activeTab === 'pay-policy' && <MainPayPolicy />}
       <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
     </div>
