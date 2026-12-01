@@ -708,6 +708,13 @@ const SYSTEM_HIERARCHY: SystemConfig[] = [
         description: 'Indents, purchase orders, drawings, execution, billing and documentation',
         pages: [
             {
+                id: 'pms_projects',
+                name: 'Projects (Add / Edit)',
+                description: 'Add and edit PMS projects. Every PMS user can see the project list',
+                viewKeys: ['pmsProjects'],
+                editKeys: ['pmsProjects'],
+            },
+            {
                 id: 'pms_create_indent',
                 name: 'Create Indent',
                 description: 'Raise and view site indents',

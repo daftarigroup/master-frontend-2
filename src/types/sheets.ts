@@ -626,6 +626,7 @@ export const allPermissionKeys = [
     "pmsSubBilling",
     "pmsDocuments",
     "pmsShareLogs",
+    "pmsProjects",
 ] as const;
 
 

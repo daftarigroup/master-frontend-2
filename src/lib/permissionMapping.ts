@@ -260,6 +260,7 @@ export const GATEKEY_TO_PAGE_ID: Record<string, string> = {
     pmsDocuments: 'pms_documents',
     pms_documents: 'pms_documents',
     pmsShareLogs: 'pms_share_logs',
+    pmsProjects: 'pms_projects',
     pms_share_logs: 'pms_share_logs',
     hr_reports: 'hr_reports',
 
@@ -405,6 +406,7 @@ export const PAGE_ID_TO_GATEKEY: Record<string, string> = {
     pms_sub_billing: 'pmsSubBilling',
     pms_documents: 'pmsDocuments',
     pms_share_logs: 'pmsShareLogs',
+    pms_projects: 'pmsProjects',
     hr_deployment: 'hrDeployment',
     hr_after_joining: 'hrAfterJoining',
     hr_after_leaving: 'hrAfterLeaving',

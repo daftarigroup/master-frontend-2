@@ -14,6 +14,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/shared/components/ui/
 import { fetchProjects, deleteProject, type Project } from '@/systems/pms/services/pmsApiClient';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog';
 import Edit_Add_Project from './EditProjectView';
+import { useAuth } from '@/context/AuthContext';
+import { hasPageAccess } from '@/lib/permissions';
 import { setActiveProject } from '@/systems/pms/utils/activeProject';
 
 export default function AllProject() {
@@ -22,6 +24,9 @@ export default function AllProject() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [editProject, setEditProject] = useState<Project | null>(null);
+  const { user } = useAuth();
+  // Add / Edit need the Projects tick (the server checks it too)
+  const canManage = hasPageAccess(user, undefined, 'EDIT', 'pmsProjects' as any);
   const [viewProject, setViewProject] = useState<Project | null>(null);
 
   const initialFilters = {
@@ -155,6 +160,7 @@ export default function AllProject() {
       header: () => <div className="text-center font-bold">Action</div>,
       cell: ({ row }) => (
         <div className="text-center whitespace-nowrap flex items-center justify-center gap-1.5">
+          {canManage && (
           <button
             onClick={(e) => { e.stopPropagation(); setEditProject(row.original); }}
             className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 rounded text-[11px] font-semibold hover:bg-amber-100 transition-colors"
@@ -162,6 +168,8 @@ export default function AllProject() {
           >
             <Pencil size={12} /> Edit
           </button>
+        )}
+          {canManage && (
           <button
             onClick={(e) => { e.stopPropagation(); handleDelete(row.original); }}
             className="inline-flex items-center gap-1 bg-rose-50 text-rose-700 border border-rose-200 px-2 py-1 rounded text-[11px] font-semibold hover:bg-rose-100 transition-colors"
@@ -169,6 +177,7 @@ export default function AllProject() {
           >
             <Trash2 size={12} />
           </button>
+        )}
         </div>
       ),
     },
@@ -218,18 +227,22 @@ export default function AllProject() {
       </div>
 
       <div className="flex gap-2">
-        <button
+        {canManage && (
+          <button
           onClick={(e) => { e.stopPropagation(); setEditProject(item); }}
           className="flex-1 bg-amber-50 text-amber-700 border border-amber-200 py-1.5 rounded-lg text-[11px] font-semibold uppercase tracking-wide flex items-center justify-center gap-1.5"
         >
           <Pencil size={13} /> Edit
         </button>
-        <button
+        )}
+        {canManage && (
+          <button
           onClick={(e) => { e.stopPropagation(); handleDelete(item); }}
           className="flex-1 bg-rose-50 text-rose-700 border border-rose-200 py-1.5 rounded-lg text-[11px] font-semibold uppercase tracking-wide flex items-center justify-center gap-1.5"
         >
           <Trash2 size={13} /> Delete
         </button>
+        )}
       </div>
     </div>
   );
@@ -263,6 +276,7 @@ export default function AllProject() {
           >
             <RotateCcw size={14} />
           </button>
+          {canManage && (
           <Button
             onClick={() => navigate('/pms/projects/new')}
             className="inline-flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg h-[32px] w-[32px] p-0 shrink-0 shadow-xs"
@@ -270,6 +284,7 @@ export default function AllProject() {
           >
             <Plus size={16} />
           </Button>
+        )}
         </div>
 
         {/* Mobile Collapsible Filters */}
@@ -389,12 +404,14 @@ export default function AllProject() {
           >
             <RotateCcw size={16} />
           </button>
+          {canManage && (
           <Button
             onClick={() => navigate('/pms/projects/new')}
             className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider shadow-xs transition-colors shrink-0 h-[38px]"
           >
             <Plus size={14} /> Add Project
           </Button>
+        )}
         </div>
       </div>
 

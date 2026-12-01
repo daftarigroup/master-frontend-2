@@ -36,6 +36,7 @@ import { toast } from 'sonner';
 import {
     fetchMasterRecords,
     insertMasterData,
+    saveItem,
     insertNormalizedMasterData,
     updateMasterData,
     deleteMasterData,
@@ -967,57 +968,14 @@ export default function MasterManagement() {
                 : (values.firm_name ? [values.firm_name] : []);
 
             if (type === 'item') {
-                if (editingRecord) {
-                    const firstFirm = selectedFirms[0] || values.firm_name || '';
-                    const selectedFirmObj = masterSheet?.firmObjects?.find((f) => f.name === firstFirm);
-                    const firmIdVal = selectedFirmObj?.id ? Number(selectedFirmObj.id) : null;
-
-                    const payload = {
-                        firm_name: firstFirm,
-                        firm_id: firmIdVal,
-                        item_name: values.item_name,
-                        group_head: values.group_head,
-                        uom: values.uom,
-                        regular_conditions: values.regular_conditions?.map((c: any) => c.value).filter(Boolean) || [],
-                        third_party_conditions: values.third_party_conditions?.map((c: any) => c.value).filter(Boolean) || [],
-                    };
-                    res = await updateMasterData(editingRecord.id, payload);
-
-                    if (selectedFirms.length > 1) {
-                        const extraFirms = selectedFirms.slice(1);
-                        const extraPromises = extraFirms.map((firmName: string) => {
-                            const sObj = masterSheet?.firmObjects?.find((f) => f.name === firmName);
-                            return insertMasterData({
-                                firm_name: firmName,
-                                firm_id: sObj?.id ? Number(sObj.id) : null,
-                                item_name: values.item_name,
-                                group_head: values.group_head,
-                                uom: values.uom,
-                                regular_conditions: values.regular_conditions?.map((c: any) => c.value).filter(Boolean) || [],
-                                third_party_conditions: values.third_party_conditions?.map((c: any) => c.value).filter(Boolean) || [],
-                            });
-                        });
-                        await Promise.all(extraPromises);
-                    }
-                } else {
-                    const insertPromises = selectedFirms.map((firmName: string) => {
-                        const selectedFirmObj = masterSheet?.firmObjects?.find((f) => f.name === firmName);
-                        const firmIdVal = selectedFirmObj?.id ? Number(selectedFirmObj.id) : null;
-
-                        const payload = {
-                            firm_name: firmName,
-                            firm_id: firmIdVal,
-                            item_name: values.item_name,
-                            group_head: values.group_head,
-                            uom: values.uom,
-                            regular_conditions: values.regular_conditions?.map((c: any) => c.value).filter(Boolean) || [],
-                            third_party_conditions: values.third_party_conditions?.map((c: any) => c.value).filter(Boolean) || [],
-                        };
-                        return insertMasterData(payload);
-                    });
-
-                    const results = await Promise.all(insertPromises);
-                    res = { success: results.every((r) => r.success) };
+                const firmIds = selectedFirms
+                    .map((name) => Number(masterSheet?.firmObjects?.find((f) => f.name === name)?.id))
+                    .filter((firmId) => firmId > 0);
+                try {
+                    await saveItem(values, firmIds, editingRecord?.id);
+                    res = { success: true };
+                } catch (error: any) {
+                    res = { success: false, error: error?.response?.data || error };
                 }
             } else if (type === 'vendor') {
                 const getPayload = (firmName?: string) => {

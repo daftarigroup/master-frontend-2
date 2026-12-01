@@ -10,7 +10,11 @@ import { useAuth } from '@/context/AuthContext';
 import { hasPageAccess } from '@/lib/permissions';
 
 // Page permission needed for each PMS URL (the same keys the sidebar and Manage Users use)
-const PAGE_RULES: [RegExp, string][] = [
+// A page may open for more than one tick. The projects list itself is the PMS landing page and stays open.
+const PAGE_RULES: [RegExp, string | string[]][] = [
+  [/^\/pms\/projects\/(new|edit)/, 'pmsProjects'],
+  [/^\/pms\/(abstract|project-abstract|ra-planning|planned-vs-executed|ra2-planning-abstract|final-comparative|process-flow|material-requirement|schedule-report|product-imf)/, 'pmsExecution'],
+  [/^\/pms\/(billing\/rm-bill|rm-bill)/, ['pmsBilling', 'pmsSubBilling']],
   [/^\/pms\/(indents\/create$)/, 'pmsCreateIndent'],
   [/^\/pms\/(indents\/approve)/, 'pmsIndentApproval'],
   [/^\/pms\/(indents\/vendor-rates)/, 'pmsVendorRate'],
@@ -93,7 +97,9 @@ export const PMSLayout: React.FC = () => {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const gateKey = PAGE_RULES.find(([re]) => re.test(pathname))?.[1];
-  if (gateKey && !hasPageAccess(user, undefined, 'VIEW', gateKey as any)) {
+  const gateKeys = gateKey ? ([] as string[]).concat(gateKey) : [];
+  const may = (mode: 'VIEW' | 'EDIT') => gateKeys.some((k) => hasPageAccess(user, undefined, mode, k as any));
+  if (gateKeys.length > 0 && !may('VIEW')) {
     return <Navigate to="/pms/projects" replace />;
   }
 
@@ -101,7 +107,7 @@ export const PMSLayout: React.FC = () => {
     <PMSProvider>
       <div className="space-y-4 w-full">
         <PMSHeader />
-        <ViewOnlyGuard locked={!!gateKey && !hasPageAccess(user, undefined, 'EDIT', gateKey as any)}>
+        <ViewOnlyGuard locked={gateKeys.length > 0 && !may('EDIT')}>
           <Outlet />
         </ViewOnlyGuard>
       </div>

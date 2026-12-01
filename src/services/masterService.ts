@@ -706,61 +706,12 @@ async function upsertNormalizedMasterRecord(values: Record<string, any>, id?: nu
     }
 
     if ('item_name' in values) {
-        values.item_name = String(values.item_name ?? '').replace(/\s+/g, ' ').trim();
-
-        let oldName: string | null = null;
-        if (id) {
-            try {
-                const oldItem: any = await storeApi.fetchById('item', id);
-                if (oldItem) {
-                    oldName = oldItem.item_name;
-                }
-            } catch {}
-        }
-
-        const groupHeadId = await findOrCreateLookupId('group_head', values.group_head);
-        const uomId = await findOrCreateLookupId('uom', values.uom);
-
-        let firmId: number | null = null;
-        const parsedFirmId = values.firm_id ? Number(values.firm_id) : NaN;
-        if (!isNaN(parsedFirmId) && parsedFirmId > 0) {
-            firmId = parsedFirmId;
-        } else if (values.firm_name && String(values.firm_name).trim()) {
+        let firmId: number | null = Number(values.firm_id) > 0 ? Number(values.firm_id) : null;
+        if (!firmId && String(values.firm_name || '').trim()) {
             const firmRecords: any[] = await storeApi.fetch('firm', { firm_name: String(values.firm_name).trim() });
-            if (firmRecords?.[0]?.id) {
-                firmId = Number(firmRecords[0].id);
-            }
+            firmId = Number(firmRecords?.[0]?.id) || null;
         }
-
-        const normalizeConditions = (conditions: any): string | null => {
-            if (!Array.isArray(conditions)) return null;
-            const items = conditions.map((condition: any) => String((condition?.value ?? condition) || '').trim()).filter(Boolean);
-            return items.length > 0 ? items.join(',') : null;
-        };
-        const payload = {
-            item_name: values.item_name,
-            group_head_id: groupHeadId,
-            uom_id: uomId,
-            firm_id: firmId,
-            regular_pay_condition: normalizeConditions(values.regular_conditions),
-            third_party_pay_condition: normalizeConditions(values.third_party_conditions),
-        };
-        
-        const updateResult = id ? await storeApi.update('item', id, payload) : await storeApi.insert('item', payload);
-
-        if (id && oldName && oldName !== values.item_name) {
-            const newName = values.item_name;
-            await Promise.all([
-                storeApi.updateWhere('inventory', { item_name: oldName }, { item_name: newName }).catch(() => {}),
-                storeApi.updateWhere('indent', { product_name: oldName }, { product_name: newName }).catch(() => {}),
-                storeApi.updateWhere('store_in', { product_name: oldName }, { product_name: newName }).catch(() => {}),
-                storeApi.updateWhere('store_in_direct', { product_name: oldName }, { product_name: newName }).catch(() => {}),
-                storeApi.updateWhere('issue', { product_name: oldName }, { product_name: newName }).catch(() => {}),
-                storeApi.updateWhere('stock_transfers', { product_name: oldName }, { product_name: newName }).catch(() => {}),
-            ]);
-        }
-
-        return updateResult;
+        return saveItem(values, firmId ? [firmId] : [], id);
     }
 
     if ('group_head' in values || 'uom' in values) {
@@ -770,6 +721,29 @@ async function upsertNormalizedMasterRecord(values: Record<string, any>, id?: nu
     }
 
     throw new Error('Unsupported normalized master payload');
+}
+
+/**
+ * Add or edit an item for several projects at once. The server does it in one transaction: no duplicate entries,
+ * and a rename is carried to that project's records only.
+ */
+export async function saveItem(values: Record<string, any>, firmIds: number[], id?: number) {
+    invalidateMasterDataCache();
+    const conditions = (list: any): string | null => {
+        if (!Array.isArray(list)) return null;
+        const items = list.map((c: any) => String((c?.value ?? c) || '').trim()).filter(Boolean);
+        return items.length > 0 ? items.join(',') : null;
+    };
+    const res: any = await apiClient.post('/store/items/save', {
+        itemId: id ?? null,
+        firmIds,
+        itemName: values.item_name,
+        groupHead: values.group_head,
+        uom: values.uom,
+        regularPayCondition: conditions(values.regular_conditions),
+        thirdPartyPayCondition: conditions(values.third_party_conditions),
+    });
+    return res.data;
 }
 
 async function findOrCreateLookupId(table: 'group_head' | 'uom', name?: string | null) {
