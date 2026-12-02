@@ -68,6 +68,7 @@ interface EquipmentRow {
   quantity: number | string;
   expected_time: string;
   day_charge: number | string;
+  machine_id?: string;
   indent_type: 'Equipment';
 }
 
@@ -124,6 +125,14 @@ export default function PmsCreateIndentView() {
 
   // Equipment Items
   const [equipments, setEquipments] = useState<EquipmentRow[]>([]);
+  // Fleet assets that already exist in the Assets module (for Owned equipment)
+  const [fleetAssets, setFleetAssets] = useState<any[]>([]);
+  useEffect(() => {
+    pmsApi
+      .get('/equipment-assets')
+      .then((res: any) => setFleetAssets(Array.isArray(res) ? res : res?.data || []))
+      .catch(() => {});
+  }, []);
   const [submitting, setSubmitting] = useState(false);
 
   // Store item master (+ stock) - the Product Name dropdown is linked to it and auto-fills group head, UOM, stock
@@ -595,6 +604,7 @@ export default function PmsCreateIndentView() {
         area_of_use: eq.area_of_use || '',
         equipment_name: eq.equipment_name,
         type: eq.type,
+        machine_id: eq.type === 'Owned' && eq.machine_id ? eq.machine_id : undefined,
         quantity: Number(eq.quantity),
         expected_time: eq.type === 'Rent' ? eq.expected_time : '',
         day_charge: eq.type === 'Rent' ? Number(eq.day_charge) : 0,
@@ -960,6 +970,45 @@ export default function PmsCreateIndentView() {
                             </SelectContent>
                           </Select>
                         </div>
+
+                        {/* Owned: pick an asset that already exists in the fleet (skips vendor quotes) */}
+                        {eq.type === 'Owned' && (
+                          <div className="space-y-1 md:col-span-2">
+                            <Label className="text-[11px] font-semibold text-amber-900 uppercase tracking-wide">
+                              Existing Asset (optional)
+                            </Label>
+                            <select
+                              value={eq.machine_id || ''}
+                              onChange={(e) => {
+                                const a = fleetAssets.find((m) => m.id === e.target.value);
+                                handleEquipmentChange(idx, 'machine_id', e.target.value);
+                                if (a) {
+                                  handleEquipmentChange(idx, 'equipment_name', a.name);
+                                  handleEquipmentChange(idx, 'quantity', 1);
+                                }
+                              }}
+                              className="w-full bg-white h-9 text-xs border border-amber-300 rounded-lg px-2 font-medium"
+                            >
+                              <option value="">Not in assets / new equipment</option>
+                              {fleetAssets
+                                .filter((m) => m.ownershipType === 'OWNED' || m.id === eq.machine_id)
+                                .map((m) => (
+                                  <option
+                                    key={m.id}
+                                    value={m.id}
+                                    disabled={!!m.linked_indent || equipments.some((o, j) => j !== idx && o.machine_id === m.id)}
+                                  >
+                                    {m.name}
+                                    {m.registrationNo ? ` — ${m.registrationNo}` : ''}
+                                    {m.linked_indent ? ` (in use: ${m.linked_indent})` : ''}
+                                  </option>
+                                ))}
+                            </select>
+                            {eq.machine_id && (
+                              <p className="text-[10px] text-emerald-700">Vendor quotes and approvals are skipped; this goes straight to Work Order.</p>
+                            )}
+                          </div>
+                        )}
 
                         {/* Conditional Fields: When Type = Rent */}
                         {eq.type === 'Rent' && (

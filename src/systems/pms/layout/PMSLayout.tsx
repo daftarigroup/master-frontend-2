@@ -25,6 +25,7 @@ const PAGE_RULES: [RegExp, string | string[]][] = [
   [/^\/pms\/(execution|view-design|minors|project-minors|execution-details|actual-details|auto-comparison|excavation-murum|murum|valve-report|back-filling-report)/, 'pmsExecution'],
   [/^\/pms\/(billing\/department)/, 'pmsBilling'],
   [/^\/pms\/(billing\/subcontractor)/, 'pmsSubBilling'],
+  [/^\/pms\/(billing\/equipment)/, ['pmsBilling', 'pmsSubBilling']],
   [/^\/pms\/(documentation)/, 'pmsDocuments'],
   [/^\/pms\/(share-logs)/, 'pmsShareLogs'],
 ];

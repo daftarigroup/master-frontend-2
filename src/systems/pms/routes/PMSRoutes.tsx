@@ -51,6 +51,7 @@ const FinalComparativePage = React.lazy(() => import('../views/abstract/FinalCom
 
 const DepartmentBillingView = React.lazy(() => import('../views/billing/DepartmentBillingView'));
 const SubContractorBillingView = React.lazy(() => import('../views/billing/SubContractorBillingView'));
+const EquipmentBillingView = React.lazy(() => import('../views/billing/EquipmentBillingView'));
 const BillCalculationPageView = React.lazy(() => import('../views/billing/BillCalculationPageView'));
 const RMBillDetailView = React.lazy(() => import('../views/billing/RMBillDetailView'));
 
@@ -133,6 +134,7 @@ export const PMSRoutes: React.FC = () => {
           {/* Billing & Commercial */}
           <Route path="billing/department" element={<DepartmentBillingView />} />
           <Route path="billing/subcontractor" element={<SubContractorBillingView />} />
+          <Route path="billing/equipment" element={<EquipmentBillingView />} />
           <Route path="billing/department/bill/:billId" element={<BillCalculationPageView mode="DEPARTMENT" />} />
           <Route path="billing/subcontractor/bill/:billId" element={<BillCalculationPageView mode="SUBCONTRACTOR" />} />
           <Route path="billing/rm-bill/:billId" element={<RMBillDetailView />} />

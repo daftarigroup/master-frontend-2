@@ -95,6 +95,7 @@ export default function PmsVendorRateView() {
   const [vendors, setVendors] = useState<VendorQuote[]>([blankVendor()]);
   const [vendorType, setVendorType] = useState<'Regular' | 'Multiple'>('Regular');
   const [productCode, setProductCode] = useState('');
+  const [minMonthlyHours, setMinMonthlyHours] = useState('');
   const [comparisonFile, setComparisonFile] = useState<File | null>(null);
   const [vendorMaster, setVendorMaster] = useState<any[]>([]);
 
@@ -116,6 +117,7 @@ export default function PmsVendorRateView() {
         if (Array.isArray(ind.items) && ind.items.length > 0) {
           ind.items.forEach((it: any, idx: number) => {
             if (it.indent_status !== 'Approved') return; // only items approved at Indent Approval move ahead
+            if (it.machine_id && it.indent_type === 'Equipment' && it.approval_status === 'Approved' && it.approved_vendor_name === 'Own Fleet') return; // own-fleet asset: no vendor stages
             flattened.push({
               ...ind,
               item_id: it.id || idx,
@@ -126,6 +128,8 @@ export default function PmsVendorRateView() {
               uom: it.uom,
               expected_date: it.expected_date,
               specifications: it.specifications,
+              indent_type: it.indent_type,
+              min_monthly_hours: it.min_monthly_hours,
             });
           });
         } else {
@@ -151,6 +155,7 @@ export default function PmsVendorRateView() {
         if (Array.isArray(ind.items) && ind.items.length > 0) {
           ind.items.forEach((it: any, idx: number) => {
             if (it.indent_status !== 'Approved') return; // only items approved at Indent Approval move ahead
+            if (it.machine_id && it.indent_type === 'Equipment' && it.approval_status === 'Approved' && it.approved_vendor_name === 'Own Fleet') return; // own-fleet asset: no vendor stages
             flattened.push({
               ...ind,
               item_id: it.id || idx,
@@ -208,6 +213,7 @@ export default function PmsVendorRateView() {
     }
     setVendorType((row.vendor_type as any) || (existing && existing.length > 1 ? 'Multiple' : 'Regular'));
     setProductCode(row.product_code || '');
+    setMinMonthlyHours(row.min_monthly_hours ? String(row.min_monthly_hours) : '');
     setComparisonFile(null);
   };
 
@@ -306,6 +312,12 @@ export default function PmsVendorRateView() {
       return;
     }
 
+    const isEquipment = selectedIndent.indent_type === 'Equipment';
+    if (isEquipment && !(Number(minMonthlyHours) > 0)) {
+      toast.error('Minimum monthly hours (30 days) is required for equipment');
+      return;
+    }
+
     setSubmitting(true);
     const id = selectedIndent.id || selectedIndent.indent_id;
     try {
@@ -326,6 +338,7 @@ export default function PmsVendorRateView() {
         item_id: selectedIndent.item_id,
         vendor_type: vendorType,
         product_code: productCode,
+        ...(isEquipment ? { min_monthly_hours: Number(minMonthlyHours) } : {}),
         comparison_sheet_url: comparisonUrl,
         comparison_sheet_filename: comparisonFile?.name || selectedIndent.comparison_sheet_filename || null,
         vendors: vendors.map((v, i) => ({
@@ -684,6 +697,21 @@ export default function PmsVendorRateView() {
                   <option key={m.id} value={m.vendor_name} />
                 ))}
               </datalist>
+
+              {selectedIndent.indent_type === 'Equipment' && (
+                <div className="space-y-1 max-w-xs">
+                  <Label className="text-xs font-medium text-slate-600">Minimum Monthly Hours (30 days) *</Label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    value={minMonthlyHours}
+                    onChange={(e) => setMinMonthlyHours(e.target.value)}
+                    placeholder="e.g. 200"
+                    className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
+                  />
+                </div>
+              )}
 
               {/* Vendor type, product code, comparison sheet */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

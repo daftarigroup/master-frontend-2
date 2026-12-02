@@ -67,6 +67,7 @@ export default function PmsTechnicalApprovalView() {
         if (Array.isArray(ind.items) && ind.items.length > 0) {
           ind.items.forEach((it: any, idx: number) => {
             if (it.indent_status !== 'Approved') return; // only items approved at Indent Approval move ahead
+            if (it.machine_id && it.indent_type === 'Equipment' && it.approval_status === 'Approved' && it.approved_vendor_name === 'Own Fleet') return; // own-fleet asset: no vendor stages
             flattened.push({
               ...ind,
               item_id: it.id || idx,
@@ -103,6 +104,7 @@ export default function PmsTechnicalApprovalView() {
         if (Array.isArray(ind.items) && ind.items.length > 0) {
           ind.items.forEach((it: any, idx: number) => {
             if (it.indent_status !== 'Approved') return; // only items approved at Indent Approval move ahead
+            if (it.machine_id && it.indent_type === 'Equipment' && it.approval_status === 'Approved' && it.approved_vendor_name === 'Own Fleet') return; // own-fleet asset: no vendor stages
             flattened.push({
               ...ind,
               item_id: it.id || idx,

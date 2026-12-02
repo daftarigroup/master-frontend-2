@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { pmsApi } from '../../services/pmsApi';
+import { toast } from 'sonner';
 import {
   FileText,
   Clock,
@@ -26,28 +27,53 @@ import {
 } from '@/components/ui/table';
 import { cn, formatDate } from '@/lib/utils';
 
-export default function PmsPendingPOView({ onSelect }: { onSelect?: (sel: { indentId: any; itemId: any }) => void } = {}) {
+export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelect?: (sel: { indentId: any; itemId: any }) => void; docType?: 'PO' | 'WO' } = {}) {
+  const isWO = docType === 'WO';
   const navigate = useNavigate();
   const [dataList, setDataList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [assets, setAssets] = useState<any[]>([]);
+
+  const loadAssets = () =>
+    pmsApi
+      .get('/equipment-assets')
+      .then((res: any) => setAssets(Array.isArray(res) ? res : res?.data || []))
+      .catch(() => {});
+
+  // Equipment line: pick an existing fleet asset (or clear it) before the Work Order is raised
+  const changeAsset = async (row: any, machineId: string) => {
+    try {
+      const res = await pmsApi.patch(`/indents/items/${row.item_id}/asset`, { machine_id: machineId || null });
+      if (res?.success === false) throw new Error(res.error || 'Could not link the asset');
+      setDataList((prev) => prev.map((r) => (r.item_id === row.item_id ? { ...r, machine_id: machineId || null } : r)));
+      loadAssets();
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not link the asset');
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await pmsApi.get('/indents?status=ManagementApproved&po_required=true');
+      const res = await pmsApi.get(isWO ? '/indents' : '/indents?status=ManagementApproved&po_required=true');
       const list = Array.isArray(res) ? res : res?.data || [];
       const flattened: any[] = [];
       list.forEach((ind: any) => {
         if (Array.isArray(ind.items) && ind.items.length > 0) {
           ind.items.forEach((it: any, idx: number) => {
             if (it.indent_status !== 'Approved') return; // only items approved at Indent Approval move ahead
+            if (isWO !== (it.indent_type === 'Equipment')) return; // equipment gets a Work Order, everything else a PO
             if (it.po_number && String(it.po_number).trim() !== '') return;
             if (it.approval_status && it.approval_status !== 'Approved') return; // rejected / undecided items never get a PO
             const vendor = it.selected_vendor || ind.selected_vendor || {};
             flattened.push({
               ...ind,
               item_id: it.id || idx,
+              indent_type: it.indent_type,
+              machine_id: it.machine_id,
+              min_monthly_hours: it.min_monthly_hours,
+              equipment_type: it.equipment_type,
               product_name: it.product_name,
               quantity: it.quantity,
               uom: it.uom,
@@ -78,6 +104,7 @@ export default function PmsPendingPOView({ onSelect }: { onSelect?: (sel: { inde
   };
 
   useEffect(() => {
+    if (isWO) loadAssets();
     loadData();
   }, []);
 
@@ -97,10 +124,10 @@ export default function PmsPendingPOView({ onSelect }: { onSelect?: (sel: { inde
         <CardHeader className="bg-slate-50/70 border-b border-slate-100 py-4 px-6 rounded-t-xl flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <CardTitle className="text-base font-semibold text-slate-800">
-              Purchase Order Backlog Queue
+              {isWO ? 'Work Order Backlog Queue' : 'Purchase Order Backlog Queue'}
             </CardTitle>
             <CardDescription className="text-xs text-slate-500">
-              View-only pipeline of items awaiting official PO contract creation
+              {isWO ? 'Equipment awaiting a Work Order. Pick the existing asset if the machine is already in the fleet.' : 'View-only pipeline of items awaiting official PO contract creation'}
             </CardDescription>
           </div>
 
@@ -140,6 +167,9 @@ export default function PmsPendingPOView({ onSelect }: { onSelect?: (sel: { inde
                   <TableHead className="text-xs font-bold text-slate-700">UOM</TableHead>
                   <TableHead className="text-xs font-bold text-slate-700">Vendor Name</TableHead>
                   <TableHead className="text-xs font-bold text-slate-700 text-right">Approved Rate</TableHead>
+                  {isWO && <TableHead className="text-xs font-bold text-slate-700 text-right">Min Hrs/Month</TableHead>}
+                  {isWO && <TableHead className="text-xs font-bold text-slate-700 text-right">Cost / Hour</TableHead>}
+                  {isWO && <TableHead className="text-xs font-bold text-slate-700">Asset</TableHead>}
                   <TableHead className="text-xs font-bold text-slate-700">Payment Terms</TableHead>
                   <TableHead className="text-xs font-bold text-slate-700">Expected Delivery</TableHead>
                 </TableRow>
@@ -147,7 +177,7 @@ export default function PmsPendingPOView({ onSelect }: { onSelect?: (sel: { inde
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="h-36 text-center text-xs text-slate-500">
+                    <TableCell colSpan={13} className="h-36 text-center text-xs text-slate-500">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <RefreshCw className="w-5 h-5 animate-spin text-blue-600" />
                         Loading pending PO queue...
@@ -156,10 +186,10 @@ export default function PmsPendingPOView({ onSelect }: { onSelect?: (sel: { inde
                   </TableRow>
                 ) : filteredData.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="h-36 text-center text-xs text-slate-500">
+                    <TableCell colSpan={13} className="h-36 text-center text-xs text-slate-500">
                       <div className="flex flex-col items-center justify-center gap-1">
                         <AlertCircle className="w-6 h-6 text-slate-400" />
-                        <span className="font-semibold text-slate-700">No pending POs to create</span>
+                        <span className="font-semibold text-slate-700">{isWO ? 'No pending Work Orders to create' : 'No pending POs to create'}</span>
                         <span className="text-slate-400 text-xs">
                           When indents receive management rate sanction, they will appear here ready for PO generation.
                         </span>
@@ -199,6 +229,34 @@ export default function PmsPendingPOView({ onSelect }: { onSelect?: (sel: { inde
                         <TableCell className="text-xs text-slate-600">{row.uom || '-'}</TableCell>
                         <TableCell className="text-xs font-semibold text-slate-800">{row.vendor_name || '-'}</TableCell>
                         <TableCell className="text-xs text-right font-bold text-emerald-700 whitespace-nowrap">{appRate}</TableCell>
+                        {isWO && (
+                          <TableCell className="text-xs text-right text-slate-800">{row.min_monthly_hours || '-'}</TableCell>
+                        )}
+                        {isWO && (
+                          <TableCell className="text-xs text-right font-bold text-amber-700 whitespace-nowrap">
+                            {Number(row.approved_rate) > 0 && Number(row.min_monthly_hours) > 0
+                              ? `₹${(Number(row.approved_rate) / Number(row.min_monthly_hours)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}/hr`
+                              : '-'}
+                          </TableCell>
+                        )}
+                        {isWO && (
+                          <TableCell className="text-xs" onClick={(e) => e.stopPropagation()}>
+                            <select
+                              value={row.machine_id || ''}
+                              onChange={(e) => changeAsset(row, e.target.value)}
+                              className="h-8 w-48 rounded-md border border-slate-200 bg-white px-1.5 text-xs"
+                            >
+                              <option value="">New / not in assets</option>
+                              {assets
+                                .filter((m) => !m.linked_indent || m.id === row.machine_id)
+                                .map((m) => (
+                                  <option key={m.id} value={m.id}>
+                                    {m.name}{m.registrationNo ? ` — ${m.registrationNo}` : ''}
+                                  </option>
+                                ))}
+                            </select>
+                          </TableCell>
+                        )}
                         <TableCell className="text-xs text-slate-600 whitespace-nowrap">{row.payment_terms || '-'}</TableCell>
                         <TableCell className="text-xs text-slate-600 whitespace-nowrap">
                           {formatDate(row.expected_date)}

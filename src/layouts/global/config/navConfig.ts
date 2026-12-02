@@ -458,6 +458,7 @@ export const NAV_CONFIG: SystemNavConfig[] = [
           { name: 'Execution & Actual Report', path: '/pms/execution', icon: FileSpreadsheet, gateKey: 'pmsExecution' },
           { name: 'Department Billing', path: '/pms/billing/department', icon: CreditCard, gateKey: 'pmsBilling' },
           { name: 'Sub Contractor Billings', path: '/pms/billing/subcontractor', icon: History, gateKey: 'pmsSubBilling' },
+          { name: 'Equipment Billing', path: '/pms/billing/equipment', icon: CreditCard, gateKey: 'pmsBilling' },
           { name: 'Documentation', path: '/pms/documentation', icon: FileText, gateKey: 'pmsDocuments' },
           { name: 'Share Logs', path: '/pms/share-logs', icon: Send, gateKey: 'pmsShareLogs' },
         ],

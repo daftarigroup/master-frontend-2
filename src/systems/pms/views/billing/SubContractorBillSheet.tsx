@@ -8,6 +8,8 @@ import type { SubContractorItemInput, SubContractorDeductionConfig } from '@/sys
 import { addRMBill, getRMBills, getActuals } from '@/systems/pms/utils/storageManager';
 import { generateRMNo } from '@/systems/pms/utils/rmUtils';
 import { generateId } from '@/systems/pms/utils/helpers';
+import { pmsApi } from '@/systems/pms/services/pmsApi';
+import { getActiveProject } from '@/systems/pms/utils/activeProject';
 
 interface Props {
   selectedSubContractor: string;
@@ -34,6 +36,19 @@ export default function SubContractorBillSheet({ selectedSubContractor, selected
   const [tdsPct, setTdsPct] = useState(1); // 1% for individual/proprietor, 2% for company
   const [dieselCharges, setDieselCharges] = useState(0);
   const [otherDebits, setOtherDebits] = useState(0);
+  const [equipBillIds, setEquipBillIds] = useState<number[]>([]);
+
+  // Pull the project's hired-equipment bills (not yet applied anywhere) into the Diesel / Machinery deduction
+  const fetchEquipmentCharges = async () => {
+    const pid = getActiveProject()?.id;
+    const res = await pmsApi.get(`/equipment-bills?status=Generated${pid != null ? `&project_id=${encodeURIComponent(String(pid))}` : ''}`);
+    const list = Array.isArray(res) ? res : res?.data || [];
+    if (list.length === 0) return toast.info('No unapplied equipment bills for this project');
+    const total = list.reduce((s: number, b: any) => s + Number(b.total_amount || 0), 0);
+    setDieselCharges((prev) => Math.round(((Number(prev) || 0) + total) * 100) / 100);
+    setEquipBillIds((prev) => [...prev, ...list.map((b: any) => b.id)]);
+    toast.success(`Added ${list.length} equipment bill(s): ₹${Math.round(total).toLocaleString('en-IN')}`);
+  };
 
   // Filter Table 1 items down to work items for this minor
   const minorWorkItems = useMemo(() => {
@@ -190,6 +205,8 @@ export default function SubContractorBillSheet({ selectedSubContractor, selected
     };
 
     addRMBill(billRecord);
+    // the equipment bills deducted on this sub contractor bill are now used up
+    equipBillIds.forEach((id) => pmsApi.patch(`/equipment-bills/${id}/status`, { status: 'Applied' }));
     toast.success(`Sub-Contractor Bill ${billNo} generated! (Gross: ${formatCurrency(calculation.grossWorkDone)} | Net: ${formatCurrency(calculation.netPayable)})`);
     onBillGenerated();
   };
@@ -335,6 +352,9 @@ export default function SubContractorBillSheet({ selectedSubContractor, selected
               placeholder="₹ 0"
             />
             <div className="text-[10px] text-gray-400 mt-0.5">Excavator/Crane charges</div>
+            <button type="button" onClick={fetchEquipmentCharges} className="mt-1 text-[10px] font-semibold text-blue-600 hover:underline">
+              + Fetch equipment bills{equipBillIds.length ? ` (${equipBillIds.length} added)` : ''}
+            </button>
           </div>
 
           <div className="bg-white p-2.5 rounded-lg border border-amber-200">

@@ -43,7 +43,12 @@ function getFinancialYear(): string {
   return `${startYear.toString().slice(-2)}-${endYear.toString().slice(-2)}`;
 }
 
-function generateNextPoNumber(existingPOs: any[], kind: 'po' | 'contract' = 'po'): string {
+function generateNextPoNumber(existingPOs: any[], kind: 'po' | 'contract' | 'wo' = 'po'): string {
+  if (kind === 'wo') {
+    const wp = `WO/${getFinancialYear()}/`;
+    const mx = (existingPOs || []).map((p) => String(p.po_number || p.poNumber || '').trim()).filter((n) => n.startsWith(wp)).map((n) => parseInt(n.slice(wp.length), 10) || 0);
+    return `${wp}${String((mx.length ? Math.max(...mx) : 0) + 1).padStart(2, '0')}`;
+  }
   if (kind === 'contract') {
     const cp = `CON/${getFinancialYear()}/`;
     const mx = (existingPOs || []).map((p) => String(p.po_number || p.poNumber || '').trim()).filter((n) => n.startsWith(cp)).map((n) => parseInt(n.slice(cp.length), 10) || 0);
@@ -174,8 +179,9 @@ const FALLBACK_SUPPLIERS = [
   },
 ];
 
-export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', editPo = null }: { prefill?: { indentId: any; itemId: any } | null; onCreated?: () => void; variant?: 'po' | 'contract'; editPo?: any } = {}) {
+export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', editPo = null }: { prefill?: { indentId: any; itemId: any } | null; onCreated?: () => void; variant?: 'po' | 'contract' | 'wo'; editPo?: any } = {}) {
   const isContract = variant === 'contract';
+  const isWO = variant === 'wo';
   const [mode, setMode] = useState<'create' | 'revise'>('create');
 
   // Main Form State
@@ -243,7 +249,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
     try {
       const [posRes, indentsRes, projectsRes] = await Promise.all([
         pmsApi.get('/pos?scope=all'), // all POs: PO numbers must stay unique across projects
-        pmsApi.get('/indents?stage=ManagementApproved'),
+        pmsApi.get(variant === 'wo' ? '/indents' : '/indents?stage=ManagementApproved'),
         pmsApi.get('/projects'),
       ]);
 
@@ -371,7 +377,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
     approvedIndents.forEach((ind: any) => {
       // Only approved items that don't have a PO yet; one supplier entry per approved vendor
       const open = (Array.isArray(ind.items) ? ind.items : []).filter(
-        (it: any) => it.indent_status === 'Approved' && (!it.approval_status || it.approval_status === 'Approved') && !(it.po_number && String(it.po_number).trim())
+        (it: any) => it.indent_status === 'Approved' && (isWO === (it.indent_type === 'Equipment')) && (!it.approval_status || it.approval_status === 'Approved') && !(it.po_number && String(it.po_number).trim())
       );
       const byVendor = new Map<string, any[]>();
       open.forEach((it: any) => {
@@ -688,6 +694,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
     try {
       const payload = {
         po_number: poNumber,
+        doc_type: isWO ? 'WO' : 'PO',
         po_date: poDate,
         indent_id: selectedIndent?.id || null,
         indent_number: selectedIndent?.indent_number || (lineItems[0]?.indent_number ?? ''),
@@ -751,7 +758,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
 
       // If supplier has email, attempt to email the PO
       if (isContract || editPo) {
-        toast.success(`${isContract ? 'Contract' : 'PO'} ${poNumber} ${editPo ? 'updated' : 'created'} successfully!`);
+        toast.success(`${isContract ? 'Contract' : isWO ? 'Work Order' : 'PO'} ${poNumber} ${editPo ? 'updated' : 'created'} successfully!`);
       } else if (supplierEmail && supplierEmail.includes('@') && emailApi?.sendEmail) {
         try {
           const emailSubject = `Purchase Order - ${poNumber}`;
@@ -839,7 +846,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
         <hr className="border-slate-200" />
 
         {/* Section Title */}
-        <h2 className="text-center font-bold text-lg text-slate-800">{isContract ? 'Contract' : 'Purchase Order'}</h2>
+        <h2 className="text-center font-bold text-lg text-slate-800">{isContract ? 'Contract' : isWO ? 'Work Order' : 'Purchase Order'}</h2>
 
         <hr className="border-slate-200" />
 

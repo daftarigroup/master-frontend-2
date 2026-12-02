@@ -27,6 +27,8 @@ const flatten = (list: any[], onlyDecided: boolean | null = null) => {
           ...ind,
           item_id: it.id || idx,
           product_name: it.product_name,
+          indent_type: it.indent_type,
+          min_monthly_hours: it.min_monthly_hours,
           quantity: it.quantity,
           uom: it.uom,
           vendors: it.vendors || ind.vendors || [],
@@ -39,6 +41,17 @@ const flatten = (list: any[], onlyDecided: boolean | null = null) => {
     } else out.push(ind);
   });
   return out;
+};
+
+// Cost of one machine hour from a quote: monthly rate / min monthly hours (daily rate is taken as 30 days, hourly as is)
+const costPerHour = (v: any, minHours: any) => {
+  const rate = Number(v?.rate) || 0;
+  const hrs = Number(minHours) || 0;
+  if (!rate) return null;
+  const unit = String(v?.rate_unit || '').toLowerCase();
+  if (unit.includes('hour') || unit.includes('hr')) return rate;
+  if (!hrs) return null;
+  return (unit.includes('day') ? rate * 30 : rate) / hrs;
 };
 
 const matches = (row: any, q: string) =>
@@ -268,6 +281,9 @@ export default function PmsApprovalView() {
                 <div><span className="text-slate-500">Project:</span> <b>{selectedIndent.project_name || '-'}</b></div>
                 <div><span className="text-slate-500">Product:</span> <b>{selectedIndent.product_name || '-'}</b></div>
                 <div><span className="text-slate-500">Qty:</span> <b className="text-blue-700">{selectedIndent.quantity} {selectedIndent.uom || ''}</b></div>
+                {selectedIndent.indent_type === 'Equipment' && (
+                  <div><span className="text-slate-500">Min Monthly Hours (30 days):</span> <b className="text-amber-700">{selectedIndent.min_monthly_hours || '-'}</b></div>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -279,6 +295,8 @@ export default function PmsApprovalView() {
                         <TableHead className="w-12 text-center text-xs font-bold">Pick</TableHead>
                         <TableHead className="text-xs font-bold">Vendor</TableHead>
                         <TableHead className="text-xs font-bold">Enquiry No</TableHead>
+                        <TableHead className="text-xs font-bold text-right">Quoted Rate</TableHead>
+                        {selectedIndent.indent_type === 'Equipment' && <TableHead className="text-xs font-bold text-right">Cost / Hour</TableHead>}
                         <TableHead className="text-xs font-bold text-right">GST %</TableHead>
                         <TableHead className="text-xs font-bold">Delivery</TableHead>
                         <TableHead className="text-xs font-bold">Payment Terms</TableHead>
@@ -286,7 +304,7 @@ export default function PmsApprovalView() {
                     </TableHeader>
                     <TableBody>
                       {(selectedIndent.vendors || []).length === 0 ? (
-                        <TableRow><TableCell colSpan={6} className="text-center py-6 text-xs text-slate-500">No quotes found for this item.</TableCell></TableRow>
+                        <TableRow><TableCell colSpan={8} className="text-center py-6 text-xs text-slate-500">No quotes found for this item.</TableCell></TableRow>
                       ) : (
                         selectedIndent.vendors.map((v: any, i: number) => {
                           const sel = vendorIdx === i;
@@ -298,6 +316,12 @@ export default function PmsApprovalView() {
                                 {sel && <Badge className="ml-2 bg-violet-600 text-white text-[10px] py-0 px-1.5"><Award className="w-2.5 h-2.5 mr-0.5 inline" />Selected</Badge>}
                               </TableCell>
                               <TableCell className="text-slate-600">{v.enquiry_no || '-'}</TableCell>
+                              <TableCell className="text-right font-semibold text-slate-800">₹{Number(v.rate || 0).toLocaleString('en-IN')}{v.rate_unit ? <span className="text-[10px] text-slate-500 font-normal"> /{v.rate_unit}</span> : null}</TableCell>
+                              {selectedIndent.indent_type === 'Equipment' && (
+                                <TableCell className="text-right font-bold text-amber-700">
+                                  {(() => { const c = costPerHour(v, selectedIndent.min_monthly_hours); return c === null ? '-' : `₹${c.toLocaleString('en-IN', { maximumFractionDigits: 2 })}/hr`; })()}
+                                </TableCell>
+                              )}
                               <TableCell className="text-right text-slate-600">{v.gst_percent || 0}%</TableCell>
                               <TableCell>{v.delivery_days ? `${v.delivery_days} Days` : 'Immediate'}</TableCell>
                               <TableCell className="text-slate-600">{v.payment_terms || '-'}</TableCell>
