@@ -3,11 +3,14 @@ import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { UploadCloud, Check, FileSpreadsheet, Sparkles, FileText, CalendarClock, Eye, X } from 'lucide-react';
 import { generateId, formatDate, fileToBase64 } from '@/systems/pms/utils/helpers';
-import { saveMinor, saveDesignForProject, getExternalPurchaseOrders, saveScheduleForMinor, getSubContractorsForProject as getProjectSubContractors } from '@/systems/pms/utils/storageManager';
+import { saveMinor, saveDesignForProject, getExternalPurchaseOrders, saveScheduleForMinor, getSubContractorsForProject as getProjectSubContractors, importExecutions } from '@/systems/pms/utils/storageManager';
 import { parsePdfTableFile } from '@/systems/pms/utils/pdfTableParser';
 import { saveFileToIndexedDB, getFileFromIndexedDB, setMemoryFile, getMemoryFile } from '@/systems/pms/utils/fileStorage';
 import ModalForm from '@/systems/pms/components/ModalForm';
-import { DESIGN_COLUMNS, parseDesignFile } from './UploadDesign';
+import { DESIGN_COLUMNS } from './UploadDesign';
+import SheetImportFields from '@/systems/pms/components/SheetImportFields';
+import { useSheetUpload } from '@/systems/pms/components/useSheetUpload';
+import { buildExecutionEntries } from '@/systems/pms/utils/progressImport';
 
 // Show the value as-is (0 included) - only fall back to '-' when it's actually empty.
 const displayVal = (v) => {
@@ -26,8 +29,8 @@ export default function AddMinorModal({ isOpen, onClose, project, onSaved }) {
   const [selectedPoInfo, setSelectedPoInfo] = useState(null);
   const [minorName, setMinorName] = useState('');
   const [contractorName, setContractorName] = useState('');
-  const [fileName, setFileName] = useState('');
-  const [rows, setRows] = useState([]);
+  const upload = useSheetUpload(minorName);
+  const { fileName, rows, handleFile } = upload;
   const [scheduleFile, setScheduleFile] = useState('');
   const [scheduleFileName, setScheduleFileName] = useState('');
   const [scheduleRows, setScheduleRows] = useState([]);
@@ -93,8 +96,7 @@ export default function AddMinorModal({ isOpen, onClose, project, onSaved }) {
     setSelectedPoInfo(null);
     setMinorName('');
     setContractorName('');
-    setFileName('');
-    setRows([]);
+    upload.reset();
     setScheduleFile('');
     setScheduleFileId('');
     setScheduleFileName('');
@@ -116,24 +118,6 @@ export default function AddMinorModal({ isOpen, onClose, project, onSaved }) {
     }
     if (matchedPo) {
       toast.success(`Loaded PO details for ${val}!`);
-    }
-  };
-
-  const handleFile = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    try {
-      const mappedRows = await parseDesignFile(file);
-      if (mappedRows.length === 0) {
-        toast.error('No valid rows found in the file');
-        return;
-      }
-      setFileName(file.name);
-      setRows(mappedRows);
-      toast.success(`${mappedRows.length} rows loaded`);
-    } catch {
-      toast.error('Could not read file. Please upload a valid Excel/CSV file.');
     }
   };
 
@@ -242,6 +226,15 @@ export default function AddMinorModal({ isOpen, onClose, project, onSaved }) {
       return;
     }
 
+    if (upload.sheets.length > 1 && !upload.sheet) {
+      toast.error('Please select a sheet from the design file');
+      return;
+    }
+    if (rows.some(r => r.progress) && !upload.workDate) {
+      toast.error('Work Date is required');
+      return;
+    }
+
     setLoading(true);
 
     const fileId = scheduleFileId || `sched_${Date.now()}`;
@@ -264,7 +257,10 @@ export default function AddMinorModal({ isOpen, onClose, project, onSaved }) {
     try {
       saveMinor(minor);
       if (rows.length > 0) {
-        saveDesignForProject(minor.id, rows);
+        saveDesignForProject(minor.id, rows.map(({ progress, ...row }) => row));
+        if (!importExecutions(buildExecutionEntries(rows, minor.id, minor.minorName, upload.workDate))) {
+          toast.error('Minor saved, but completed work could not be imported (browser storage is full)');
+        }
       }
       if (scheduleRows.length > 0 || scheduleFile) {
         saveScheduleForMinor(minor.id, {
@@ -430,6 +426,11 @@ export default function AddMinorModal({ isOpen, onClose, project, onSaved }) {
             </div>
           </div>
         )}
+
+        <SheetImportFields
+          sheets={upload.sheets} sheet={upload.sheet} onSheet={upload.setSheet}
+          rows={rows} workDate={upload.workDate} onWorkDate={upload.setWorkDate}
+        />
 
         {/* Add Schedule (PDF with Tabular Data) */}
         <div className="space-y-1">

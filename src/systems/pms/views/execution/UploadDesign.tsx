@@ -3,7 +3,10 @@ import React, { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import { UploadCloud, FileSpreadsheet, Check, Building2, MapPin, Calendar } from 'lucide-react';
-import { saveDesignForProject } from '@/systems/pms/utils/storageManager';
+import { saveDesignForProject, getExecutions, importExecutions, updateExecution } from '@/systems/pms/utils/storageManager';
+import { buildExecutionEntries, planImport } from '@/systems/pms/utils/progressImport';
+import SheetImportFields from '@/systems/pms/components/SheetImportFields';
+import { useSheetUpload } from '@/systems/pms/components/useSheetUpload';
 import ModalForm from '@/systems/pms/components/ModalForm';
 
 // Column keys must match the ones used by ViewDesign.jsx
@@ -40,15 +43,39 @@ const HEADER_ALIASES = {
   typeofvalve: 'valve',
 };
 
+// Optional progress columns (1/0) in a DPR sheet
+const PROGRESS_ALIASES = {
+  excavation: 'excavation',
+  pipelaying: 'pipeLaying',
+  backfilling: 'backFilling',
+};
+
+const isDone = (v) => ['1', 'true', 'yes', 'done'].includes(String(v ?? '').trim().toLowerCase());
+
+const normalizeSheet = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
 const normalizeKey = (key) => String(key).toLowerCase().replace(/[^a-z]/g, '');
+
+export const readSheetNames = async (file) =>
+  XLSX.read(await file.arrayBuffer(), { type: 'array', bookSheets: true }).SheetNames;
+
+// The one sheet named in the minor's name ("Sarpewada" for "Minor - Sarpewada"), else none
+export const matchSheet = (sheets, name) => {
+  const target = normalizeSheet(name);
+  if (!target) return '';
+  const exact = sheets.find(s => normalizeSheet(s) === target);
+  if (exact) return exact;
+  const hits = sheets.filter(s => target.includes(normalizeSheet(s)));
+  return hits.length === 1 ? hits[0] : '';
+};
 
 // Parses an uploaded Excel/CSV File into DESIGN_COLUMNS rows - tries header-name matching first,
 // falling back to positional (Alignment/Chainage/.../Pipe Dia) order when headers don't match.
 // Shared with AddMinorModal.jsx so a minor's own design file uses the exact same parsing rules.
-export const parseDesignFile = async (file) => {
+export const parseDesignFile = async (file, sheetName?) => {
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: 'array' });
-  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const sheet = workbook.Sheets[sheetName || workbook.SheetNames[0]];
 
   const jsonRows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
 
@@ -62,7 +89,7 @@ export const parseDesignFile = async (file) => {
   // ("Valve", "Remark", blank ...). Rows without a name stay empty. Without a Pipe Dia header, a "valve" header is used.
   const isBoolLike = (v) => typeof v === 'boolean' || ['true', 'false'].includes(String(v ?? '').trim().toLowerCase());
   const valveKeys = diaIdx >= 0
-    ? headerKeys.slice(diaIdx + 1).filter(k => !HEADER_ALIASES[normalizeKey(k)] || HEADER_ALIASES[normalizeKey(k)] === 'valve')
+    ? headerKeys.slice(diaIdx + 1).filter(k => !PROGRESS_ALIASES[normalizeKey(k)] && (!HEADER_ALIASES[normalizeKey(k)] || HEADER_ALIASES[normalizeKey(k)] === 'valve'))
     : headerKeys.filter(k => normalizeKey(k).includes('valve'));
   const pickValve = (row) => {
     for (const k of valveKeys) {
@@ -72,13 +99,36 @@ export const parseDesignFile = async (file) => {
     return '';
   };
 
+  // DPR sheets carry progress columns; there the valve names sit in "Remarks" next to site notes
+  const progressKeys = headerKeys.filter(k => PROGRESS_ALIASES[normalizeKey(k)]);
+  const remarkIdx = headerKeys.findIndex(k => ['remark', 'remarks'].includes(normalizeKey(k)));
+  const remarkKeys = remarkIdx < 0 ? [] : [
+    headerKeys[remarkIdx],
+    // the unnamed column beside Remarks is used for site notes ("wet area")
+    ...(String(headerKeys[remarkIdx + 1] || '').startsWith('__EMPTY') ? [headerKeys[remarkIdx + 1]] : []),
+  ];
+  let lastAlignment = '';
+
   let mappedRows = jsonRows.map(row => {
     const mapped = {};
     Object.keys(row).forEach(key => {
       const target = HEADER_ALIASES[normalizeKey(key)];
       if (target && target !== 'valve') mapped[target] = row[key];
     });
-    mapped.valve = pickValve(row);
+    if (!progressKeys.length) {
+      mapped.valve = pickValve(row);
+      return mapped;
+    }
+    if (Object.values(mapped).every(v => String(v ?? '').trim() === '')) return {};
+    const notes = remarkKeys.map(k => String(row[k] ?? '').trim()).filter(Boolean);
+    const valveKey = headerKeys.find(k => HEADER_ALIASES[normalizeKey(k)] === 'valve');
+    mapped.valve = valveKey ? row[valveKey] : (notes.find(n => /valve/i.test(n)) || '');
+    // a valve-only line leaves Alignment blank: it belongs to the line above
+    if (String(mapped.alignment ?? '').trim() === '') mapped.alignment = lastAlignment;
+    else lastAlignment = mapped.alignment;
+    const progress = { remarks: notes.join(', ') };
+    progressKeys.forEach(k => { progress[PROGRESS_ALIASES[normalizeKey(k)]] = isDone(row[k]); });
+    mapped.progress = progress;
     return mapped;
   }).filter(row => Object.values(row).some(v => String(v ?? '').trim() !== ''));
 
@@ -114,51 +164,41 @@ const displayVal = (v) => {
 };
 
 export default function UploadDesign({ isOpen, onClose, project, onUploaded }) {
-  const [fileName, setFileName] = useState('');
-  const [rows, setRows] = useState([]);
+  const upload = useSheetUpload(project?.minorName || project?.projectName);
+  const { fileName, rows, handleFile } = upload;
   const [loading, setLoading] = useState(false);
 
   if (!isOpen || !project) return null;
 
-  const resetState = () => {
-    setFileName('');
-    setRows([]);
-  };
+  const resetState = upload.reset;
 
   const handleClose = () => {
     resetState();
     onClose();
   };
 
-  const handleFile = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    try {
-      const mappedRows = await parseDesignFile(file);
-      if (mappedRows.length === 0) {
-        toast.error('No valid rows found in the file');
-        return;
-      }
-
-      setFileName(file.name);
-      setRows(mappedRows);
-      toast.success(`${mappedRows.length} rows loaded`);
-    } catch (error) {
-      toast.error('Could not read file. Please upload a valid Excel/CSV file.');
-    }
-  };
-
   const handleSubmit = (e) => {
     e.preventDefault();
 
     if (rows.length === 0) {
-      toast.error('Please upload a file first');
+      toast.error(upload.sheets.length > 1 && !upload.sheet ? 'Please select a sheet' : 'Please upload a file first');
+      return;
+    }
+    if (rows.some(r => r.progress) && !upload.workDate) {
+      toast.error('Work Date is required');
       return;
     }
 
     setLoading(true);
-    saveDesignForProject(project.serialNo, rows);
+    saveDesignForProject(project.serialNo, rows.map(({ progress, ...row }) => row));
+    const entries = buildExecutionEntries(rows, project.serialNo, project.projectName || project.minorName, upload.workDate);
+    const { add, update } = planImport(entries, getExecutions().filter(x => x.projectNo === project.serialNo));
+    update.forEach(u => updateExecution(u.id, u.changes));
+    if (!importExecutions(add)) {
+      toast.error('Design saved, but completed work could not be imported (browser storage is full)');
+    } else if (add.length || update.length) {
+      toast.success(`Work imported: ${add.length} new entries, ${update.length} updated`);
+    }
     toast.success(`Design uploaded for ${project.serialNo}`);
     setLoading(false);
     resetState();
@@ -230,6 +270,11 @@ export default function UploadDesign({ isOpen, onClose, project, onUploaded }) {
             />
           </label>
         </div>
+
+        <SheetImportFields
+          sheets={upload.sheets} sheet={upload.sheet} onSheet={upload.setSheet}
+          rows={rows} workDate={upload.workDate} onWorkDate={upload.setWorkDate}
+        />
 
         {/* Preview */}
         {rows.length > 0 && (

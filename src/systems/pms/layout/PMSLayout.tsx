@@ -1,10 +1,11 @@
 // @ts-nocheck
 import ViewOnlyGuard from '@/app/guards/ViewOnlyGuard';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Building2, ChevronRight, FolderTree, ArrowLeft } from 'lucide-react';
 import { PMSProvider, usePMS } from '../context/PMSContext';
 import { migrateLocalStorageToPMS } from '../utils/localStorageMigrator';
+import { syncAllProjectData } from '../utils/serverSync';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 import { hasPageAccess } from '@/lib/permissions';
@@ -91,8 +92,14 @@ const PMSHeader: React.FC = () => {
 };
 
 export const PMSLayout: React.FC = () => {
+  // Pages read the browser cache when they mount, so load server data first (never block longer than 15s)
+  const [synced, setSynced] = useState(false);
   useEffect(() => {
-    migrateLocalStorageToPMS();
+    const timer = setTimeout(() => setSynced(true), 15000);
+    migrateLocalStorageToPMS()
+      .then(syncAllProjectData)
+      .finally(() => setSynced(true));
+    return () => clearTimeout(timer);
   }, []);
 
   const { user } = useAuth();
@@ -109,7 +116,7 @@ export const PMSLayout: React.FC = () => {
       <div className="space-y-4 w-full">
         <PMSHeader />
         <ViewOnlyGuard locked={gateKeys.length > 0 && !may('EDIT')}>
-          <Outlet />
+          {synced ? <Outlet /> : <div className="p-8 text-center text-sm text-muted-foreground">Loading project data…</div>}
         </ViewOnlyGuard>
       </div>
     </PMSProvider>

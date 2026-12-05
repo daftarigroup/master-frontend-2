@@ -207,6 +207,9 @@ export const pmsApi = {
   upsertSchedule: (minorId: string, data: any) =>
     apiClient.put<{ success: boolean; data: PMSSchedule; message: string }>(`/pms/minors/${minorId}/schedule`, data),
 
+  getFieldData: (projectId: string) =>
+    apiClient.get<{ success: boolean; data: any }>(`/pms/projects/${encodeURIComponent(projectId)}/field-data`),
+
   // Design
   getDesign: (projectId: string) =>
     apiClient.get<{ success: boolean; data: any[] }>(`/pms/projects/${projectId}/design`),

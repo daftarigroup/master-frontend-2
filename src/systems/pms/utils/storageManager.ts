@@ -4,6 +4,11 @@ import { toast } from 'sonner';
 import { pmsApi } from '../services/pmsApiClient';
 import { saveFileToIndexedDB, getFileFromIndexedDB } from './fileStorage';
 import { formatDateForInput } from './pmsHelpers';
+import { setDirty, setDeleted } from './syncState';
+
+// Minor creations still in flight: the server rejects data for a minor it does not have yet
+const pendingMinors = new Map<string, Promise<any>>();
+const afterMinor = (ownerId: string): Promise<any> => pendingMinors.get(ownerId) || Promise.resolve();
 
 export const toInputDateFormat = (d: any): string => {
   if (!d) return '';
@@ -193,7 +198,8 @@ export const saveDesignForProject = (projectNo: string, rows: any[]): any => {
   saveDesigns(designs);
 
   // Sync to backend
-  pmsApi.upsertDesign(projectNo, rows).catch(err => {
+  afterMinor(projectNo).then(() => pmsApi.upsertDesign(projectNo, rows)).catch(err => {
+    setDirty(`d:${projectNo}`);
     console.warn('PMS API: Failed to sync design to backend', err);
   });
 
@@ -414,12 +420,33 @@ export const saveExecution = (entry: any): any => {
   saveExecutions(data);
 
   if (entry.projectNo) {
-    pmsApi.createExecution(entry.projectNo, completeEntry).catch(err => {
+    afterMinor(entry.projectNo).then(() => pmsApi.createExecution(entry.projectNo, completeEntry)).catch(err => {
       console.warn('PMS API: Failed to sync execution to backend', err);
     });
   }
 
   return completeEntry;
+};
+
+// Bulk save for sheet imports: one storage write. Returns false if the browser storage rejected it.
+export const importExecutions = (entries: any[]): boolean => {
+  if (!entries.length) return true;
+  const data = [...getExecutions(), ...entries];
+  saveExecutions(data);
+  if (getExecutions().length !== data.length) return false;
+
+  // uploaded one by one; anything that fails is retried by the next server sync
+  (async () => {
+    for (const entry of entries) {
+      try {
+        await afterMinor(entry.projectNo);
+        await pmsApi.createExecution(entry.projectNo, entry);
+      } catch (err) {
+        console.warn('PMS API: Failed to sync execution to backend', err);
+      }
+    }
+  })();
+  return true;
 };
 
 export const updateExecution = (id: string, updates: any): any => {
@@ -429,7 +456,8 @@ export const updateExecution = (id: string, updates: any): any => {
   data[idx] = { ...data[idx], ...updates };
   saveExecutions(data);
 
-  pmsApi.updateExecution(id, updates).catch(err => {
+  pmsApi.updateExecution(id, { data: data[idx] }).catch(err => {
+    setDirty(`e:${id}`);
     console.warn('PMS API: Failed to sync execution update to backend', err);
   });
 
@@ -480,6 +508,7 @@ export const updateActual = (id: string, updates: any): any => {
   saveActuals(data);
 
   pmsApi.updateActual(id, { data: data[idx] }).catch(err => {
+    setDirty(`a:${id}`);
     console.warn('PMS API: Failed to sync actual update to backend', err);
   });
 
@@ -595,9 +624,10 @@ export const saveMinor = (minor: any): void => {
   saveMinors(data);
 
   if (minor.projectNo) {
-    pmsApi.createMinor(minor.projectNo, minor).catch(err => {
+    const created = pmsApi.createMinor(minor.projectNo, minor).catch(err => {
       console.warn('PMS API: Failed to sync minor to backend', err);
     });
+    pendingMinors.set(minor.id, created);
   }
 };
 
@@ -610,6 +640,7 @@ export const deleteMinor = (minorId: string): void => {
   saveSchedules(getSchedules().filter(s => s.minorId !== minorId));
 
   pmsApi.deleteMinor(minorId).catch(err => {
+    setDeleted(minorId);
     console.warn('PMS API: Failed to delete minor on backend', err);
   });
 };
