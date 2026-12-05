@@ -1709,7 +1709,7 @@ const DetailPanel: React.FC<{
 };
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-const MainLeaveManagement = () => {
+const MainLeaveManagement = ({ mode = 'approval' }: { mode?: 'apply' | 'approval' }) => {
   // Guards the "Apply Leave" button (opens ApplyLeaveModal, a create flow —
   // out of scope for this pilot's company-picker work, so it stays blocked
   // in "All Companies" mode exactly as before).
@@ -1717,15 +1717,12 @@ const MainLeaveManagement = () => {
   const user = useAppSelector(selectUser);
   const employeeId = user?.employeeId ?? '';
   const roleUpper = String(user?.role || '').toUpperCase().replace(/[^A-Z]/g, '');
-  const canEditPage = usePageEdit('hr_leave');
-  const isAdmin =
-    canEditPage ||
-    !employeeId ||
-    roleUpper.includes('ADMIN') ||
-    roleUpper.includes('SUPER') ||
-    roleUpper.includes('HR');
+  // Leave Approval lists everyone's requests; Apply Leave lists only the person's own
+  const isAdmin = mode === 'approval';
+  const canActForOthers = usePageEdit('hr_leave');
   const isSuperAdmin = roleUpper.includes('SUPER');
-  const canApplyLeave = isAdmin || !!employeeId;
+  const canApplyLeave = !isAdmin && (canActForOthers || !!employeeId);
+  const isOwnRequest = (r: LeaveRequest) => !isSuperAdmin && !!employeeId && r.employeeId === employeeId;
   const employeeName =
     user?.fullName || (typeof user?.name === 'string' ? user.name : user?.email) || '';
   const employeeDeptId =
@@ -1992,10 +1989,15 @@ const MainLeaveManagement = () => {
           <div>
             <p className="mb-0.5 text-[11px] sm:text-[12px] text-muted-foreground">Time Off</p>
             <h1 className="text-[18px] sm:text-[22px] font-bold leading-tight tracking-[-0.03em]">
-              Leave Management
+              {isAdmin ? 'Leave Approval' : 'Apply Leave'}
             </h1>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
+            {!isAdmin && !canApplyLeave && (
+              <p className="text-[12px] text-muted-foreground">
+                Your login is not linked to an employee record. Ask HR to link it to apply leave.
+              </p>
+            )}
             {canApplyLeave && (
               <button
                 type="button"
@@ -2249,14 +2251,14 @@ const MainLeaveManagement = () => {
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    isAdmin ? setDetailFor(req) : setMyDetailFor(req)
+                                    isAdmin && !isOwnRequest(req) ? setDetailFor(req) : setMyDetailFor(req)
                                   }
                                   className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-muted px-2.5 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted-foreground/10"
                                 >
                                   <IconEye className="h-3 w-3" />
                                   View
                                 </button>
-                                {isAdmin &&
+                                {isAdmin && !isOwnRequest(req) &&
                                   (tab === 'processed' ? (
                                     <button
                                       type="button"
@@ -2396,7 +2398,7 @@ const MainLeaveManagement = () => {
           departments={departments ?? []}
           managers={managers ?? []}
           employees={employees}
-          isAdmin={isAdmin}
+          isAdmin={canActForOthers}
           isSuperAdmin={isSuperAdmin}
           onClose={() => setApplying(false)}
         />
@@ -2459,17 +2461,16 @@ const MainLeaveManagement = () => {
 
 export default MainLeaveManagement;
 
+export const ApplyLeavePage = () => <MainLeaveManagement mode="apply" />;
+
 // Re-exported for Dashboard LeaveWidget usage
 export function ApplyLeaveModalProvider({ onClose }: { onClose: () => void }) {
   const user = useAppSelector(selectUser);
   const { data: departments = [] } = useDepartmentOptions();
   const { data: managers = [] } = useManagers();
   const { data: employees = [] } = useEmployees();
-  const canEditPage1 = usePageEdit('hr_leave');
-  const isAdmin =
-    canEditPage1 ||
-    user?.role === 'ADMIN' || user?.role === 'SUPERADMIN';
-  const isSuperAdmin = user?.role === 'SUPERADMIN';
+  const isAdmin = usePageEdit('hr_leave');
+  const isSuperAdmin = String(user?.role || '').toUpperCase().includes('SUPER');
 
   const employeeId = user?.employeeId ?? '';
   const employeeName =

@@ -32,6 +32,10 @@ export const HrAttendancePage = React.lazy(
   () => import('@/features/hr/attendance/components/MainEmployeeAttendance')
 );
 
+export const HrApplyLeavePage = React.lazy(() =>
+  import('@/features/hr/leaveManagement/components/MainLeaveManagement').then((m) => ({ default: m.ApplyLeavePage }))
+);
+
 export const HrLeavePage = React.lazy(
   () => import('@/features/hr/leaveManagement/components/MainLeaveManagement')
 );

@@ -590,9 +590,16 @@ const SYSTEM_HIERARCHY: SystemConfig[] = [
                 editKeys: ['hrMarkAttendance'],
             },
             {
+                id: 'hr_apply_leave',
+                name: 'Apply Leave',
+                description: 'Apply for own leave and track its status',
+                viewKeys: ['hrApplyLeave'],
+                editKeys: ['hrApplyLeave'],
+            },
+            {
                 id: 'hr_leave',
-                name: 'Leave Management',
-                description: 'Review, approve, or reject employee leave requests and balances',
+                name: 'Leave Approval',
+                description: 'See all leave requests; Edit can approve or reject them (not their own)',
                 viewKeys: ['hrLeave'],
                 editKeys: ['hrLeave'],
             },

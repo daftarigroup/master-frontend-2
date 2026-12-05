@@ -43,7 +43,8 @@ export const HrSystemManifest: SystemManifest = {
       items: [
         { id: 'hr-mark-attendance', name: 'Mark Attendance', path: '/hr/mark-attendance' },
         { id: 'hr-attendance', name: 'Attendance Management', path: '/hr/attendance' },
-        { id: 'hr-leave', name: 'Leave Management', path: '/hr/leave' },
+        { id: 'hr-apply-leave', name: 'Apply Leave', path: '/hr/apply-leave' },
+        { id: 'hr-leave', name: 'Leave Approval', path: '/hr/leave' },
         { id: 'hr-calendar', name: 'Company Calendar', path: '/hr/calendar' },
       ],
     },

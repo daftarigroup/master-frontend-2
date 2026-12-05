@@ -174,6 +174,7 @@ import {
     PublicAttendanceKioskPage,
     HrAttendancePage,
     HrLeavePage,
+    HrApplyLeavePage,
     HrGatePassPage,
     HrAdvancePage,
     HrLoanTransactionPage,
@@ -244,10 +245,13 @@ function GatedRoute({
     children,
     page,
     identifier,
+    selfService,
 }: {
     children: React.ReactNode;
     page?: string;
     identifier?: keyof UserPermissions;
+    /** Work a person does for themselves: View is enough, nothing is locked */
+    selfService?: boolean;
 }) {
     const { user } = useAuth();
     const { pathname } = useLocation();
@@ -257,7 +261,7 @@ function GatedRoute({
         return <Navigate to={firstAllowedPath(user, pathname)} replace />;
     }
     // Head Office is decided by role, so it has no View/Edit tick to lock on
-    const locked = identifier !== ('headOffice' as keyof UserPermissions) && !hasPageAccess(user, page, 'EDIT', identifier);
+    const locked = !selfService && identifier !== ('headOffice' as keyof UserPermissions) && !hasPageAccess(user, page, 'EDIT', identifier);
     return <ViewOnlyGuard locked={locked}>{children}</ViewOnlyGuard>;
 }
 
@@ -1226,6 +1230,7 @@ if (rootElement) {
                                     <Route path="deployment" element={<GatedRoute identifier="hrDeployment"><HrDeploymentPage /></GatedRoute>} />
                                     <Route path="mark-attendance" element={<GatedRoute identifier="hrMarkAttendance"><HrMarkAttendancePage /></GatedRoute>} />
                                     <Route path="attendance" element={<GatedRoute identifier="hrAttendance"><HrAttendancePage /></GatedRoute>} />
+                                    <Route path="apply-leave" element={<GatedRoute identifier="hrApplyLeave" selfService><HrApplyLeavePage /></GatedRoute>} />
                                     <Route path="leave" element={<GatedRoute identifier="hrLeave"><HrLeavePage /></GatedRoute>} />
                                     <Route path="gate-pass" element={<GatedRoute identifier="hrGatePass"><HrGatePassPage /></GatedRoute>} />
                                     <Route path="advance" element={<GatedRoute identifier="hrAdvance"><HrAdvancePage /></GatedRoute>} />

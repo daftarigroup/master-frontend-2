@@ -368,7 +368,8 @@ export const NAV_CONFIG: SystemNavConfig[] = [
         items: [
           { name: 'Mark Attendance', path: '/hr/mark-attendance', icon: Camera, gateKey: 'hrMarkAttendance' },
           { name: 'Daily Attendance', path: '/hr/attendance', icon: Clock, gateKey: 'hrAttendance' },
-          { name: 'Leave Management', path: '/hr/leave', icon: CalendarOff, gateKey: 'hrLeave' },
+          { name: 'Apply Leave', path: '/hr/apply-leave', icon: CalendarOff, gateKey: 'hrApplyLeave' },
+          { name: 'Leave Approval', path: '/hr/leave', icon: CalendarOff, gateKey: 'hrLeave' },
           { name: 'Company Calendar', path: '/hr/calendar', icon: ClipboardCheck, gateKey: 'hrCalendar' },
         ],
       },

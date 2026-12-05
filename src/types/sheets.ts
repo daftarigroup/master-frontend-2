@@ -435,6 +435,7 @@ export type UserPermissions = {
     hrEmployee?: boolean;
     hrAttendance?: boolean;
     hrLeave?: boolean;
+    hrApplyLeave?: boolean;
     hrGatePass?: boolean;
     hrAdvance?: boolean;
     hrSalary?: boolean;
@@ -608,6 +609,7 @@ export const allPermissionKeys = [
     "hrEmployee",
     "hrAttendance",
     "hrLeave",
+    "hrApplyLeave",
     "hrGatePass",
     "hrAdvance",
     "hrSalary",

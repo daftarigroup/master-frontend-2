@@ -141,7 +141,10 @@ export function hasPageAccess(
     if (!id) return false;
     const access = readPageAccess(user);
     // "Store Issue: Asset / Maintenance" are variants of the one Store Issue screen, so either of them opens it
-    const ids = id === 'store_issue' ? ['store_issue', 'store_issue_asset', 'store_issue_maintenance'] : [id];
+    const ids = id === 'store_issue' ? ['store_issue', 'store_issue_asset', 'store_issue_maintenance']
+        // whoever holds Leave Approval can also apply leave
+        : id === 'hr_apply_leave' ? ['hr_apply_leave', 'hr_leave']
+        : [id];
     return ids.some((pid) => {
         const mode = toMode(access[pid]);
         return mode === 'EDIT' || (mode === 'VIEW' && requiredMode === 'VIEW');
