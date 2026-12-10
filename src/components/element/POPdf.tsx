@@ -362,6 +362,8 @@ export interface POPdfProps {
     companyContactPerson: string;
     subtotal: number;
     totalGst: number;
+    transportationCharges?: number;
+    threadCharges?: number;
     terms: { num: string; text: string }[];
 }
 
@@ -400,6 +402,8 @@ export default function PoojaPOFormat(props: POPdfProps) {
         companyContactPerson,
         subtotal,
         totalGst,
+        transportationCharges = 0,
+        threadCharges = 0,
         terms,
     } = props;
 
@@ -606,6 +610,22 @@ export default function PoojaPOFormat(props: POPdfProps) {
                                 <Text style={styles.totalLabel}>GST Amount:</Text>
                                 <Text style={styles.totalValue}>{formatCurrency(totalGst)}</Text>
                             </View>
+                            {transportationCharges > 0 && (
+                                <View style={styles.totalRow}>
+                                    <Text style={styles.totalLabel}>Transportation Charges:</Text>
+                                    <Text style={styles.totalValue}>
+                                        {formatCurrency(transportationCharges)}
+                                    </Text>
+                                </View>
+                            )}
+                            {threadCharges > 0 && (
+                                <View style={styles.totalRow}>
+                                    <Text style={styles.totalLabel}>Thread Charges:</Text>
+                                    <Text style={styles.totalValue}>
+                                        {formatCurrency(threadCharges)}
+                                    </Text>
+                                </View>
+                            )}
                             <View
                                 style={[
                                     styles.totalRow,

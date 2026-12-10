@@ -275,6 +275,8 @@ const schema = z.object({
         })
     ),
     terms: z.array(z.string()).optional(),
+    transportationCharges: z.coerce.number().min(0).optional(),
+    threadCharges: z.coerce.number().min(0).optional(),
     deliveryDate: z.coerce.date(),
     deliveryDays: z.coerce.number().optional(),
     deliveryType: z.enum(['for', 'exfactory']).optional(),
@@ -822,6 +824,8 @@ const CreatePO = () => {
                 }
 
                 form.setValue('terms', terms);
+                form.setValue('transportationCharges', firstPoItem.transportationCharges || 0);
+                form.setValue('threadCharges', firstPoItem.threadCharges || 0);
 
                 // Update Commercial Details for Revise Mode
                 const firmName =
@@ -990,7 +994,11 @@ const CreatePO = () => {
             discountPercent: indent.discount || 0,
             gstPercent: indent.gst || 0,
         }));
-        const grandTotal = calculateGrandTotal(mappedItems);
+        const transportationCharges = Number(values.transportationCharges) || 0;
+        const threadCharges = Number(values.threadCharges) || 0;
+        const grandTotal = parseFloat(
+            (calculateGrandTotal(mappedItems) + transportationCharges + threadCharges).toFixed(2)
+        );
         const subtotal = calculateSubtotal(mappedItems);
         const totalGst = calculateTotalGst(mappedItems);
 
@@ -1063,6 +1071,8 @@ const CreatePO = () => {
                     ),
                 };
             }),
+            transportationCharges,
+            threadCharges,
             totalAmount: grandTotal,
             terms: parsedTerms,
             logo: await getLogoBase64(),
@@ -1092,7 +1102,11 @@ const CreatePO = () => {
                 discountPercent: indent.discount || 0,
                 gstPercent: indent.gst || 0,
             }));
-            const grandTotal = calculateGrandTotal(mappedItems);
+            const transportationCharges = Number(values.transportationCharges) || 0;
+            const threadCharges = Number(values.threadCharges) || 0;
+            const grandTotal = parseFloat(
+                (calculateGrandTotal(mappedItems) + transportationCharges + threadCharges).toFixed(2)
+            );
             const subtotal = calculateSubtotal(mappedItems);
             const totalGst = calculateTotalGst(mappedItems);
 
@@ -1173,6 +1187,8 @@ const CreatePO = () => {
                         v.quantity || 0
                     ),
                     totalPoAmount: grandTotal,
+                    transportationCharges,
+                    threadCharges,
                     pdf: '',
                     quotationNumber: v.quotationNumber || '',
                     quotationDate: '',
@@ -1291,6 +1307,8 @@ const CreatePO = () => {
                         ),
                     };
                 }),
+                transportationCharges,
+                threadCharges,
                 totalAmount: grandTotal,
                 terms: parsedTerms,
                 logo: logoBase64 || '/logo.png',
@@ -2339,8 +2357,8 @@ const CreatePO = () => {
                                                                             <Input
                                                                                 type="number"
                                                                                 step="any"
-                                                                                readOnly
-                                                                                className="h-9 w-24 text-center bg-gray-50 cursor-not-allowed"
+                                                                                readOnly={mode !== 'revise'}
+                                                                                className={`h-9 w-24 text-center bg-gray-50 ${mode !== 'revise' ? 'cursor-not-allowed' : ''}`}
                                                                                 value={
                                                                                     field.value || 0
                                                                                 }
@@ -2454,17 +2472,59 @@ const CreatePO = () => {
                                             </span>
                                         </p>
                                         <hr />
+                                        <div className="flex px-7 py-2 justify-between items-center">
+                                            <span>Transportation Charges:</span>
+                                            <Input
+                                                type="number"
+                                                min={0}
+                                                step="any"
+                                                className="h-8 w-28 text-right bg-white"
+                                                value={form.watch('transportationCharges') ?? ''}
+                                                onChange={(e) =>
+                                                    form.setValue(
+                                                        'transportationCharges',
+                                                        e.target.value === ''
+                                                            ? undefined
+                                                            : Number(e.target.value)
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                        <hr />
+                                        <div className="flex px-7 py-2 justify-between items-center">
+                                            <span>Thread Charges:</span>
+                                            <Input
+                                                type="number"
+                                                min={0}
+                                                step="any"
+                                                className="h-8 w-28 text-right bg-white"
+                                                value={form.watch('threadCharges') ?? ''}
+                                                onChange={(e) =>
+                                                    form.setValue(
+                                                        'threadCharges',
+                                                        e.target.value === ''
+                                                            ? undefined
+                                                            : Number(e.target.value)
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                        <hr />
                                         <p className="flex px-7 py-2 justify-between font-bold">
                                             <span>Grand Total:</span>
                                             <span className="text-end">
-                                                {calculateGrandTotal(
-                                                    form.watch('indents').map((indent) => ({
-                                                        quantity: indent.quantity || 0,
-                                                        rate: indent.rate || 0,
-                                                        discountPercent: indent.discount || 0,
-                                                        gstPercent: indent.gst || 0,
-                                                    }))
-                                                )}
+                                                {(
+                                                    calculateGrandTotal(
+                                                        form.watch('indents').map((indent) => ({
+                                                            quantity: indent.quantity || 0,
+                                                            rate: indent.rate || 0,
+                                                            discountPercent: indent.discount || 0,
+                                                            gstPercent: indent.gst || 0,
+                                                        }))
+                                                    ) +
+                                                    (Number(form.watch('transportationCharges')) || 0) +
+                                                    (Number(form.watch('threadCharges')) || 0)
+                                                ).toFixed(2)}
                                             </span>
                                         </p>
                                     </div>
