@@ -105,7 +105,7 @@ export async function runRecovery(plans: RecoveryPlan[], onProgress?: (label: st
   }
   await loadAll();
   const complete = result.every(r => r.uploaded === r.total);
-  if (complete) localStorage.setItem(DONE_FLAG, new Date().toISOString());
+  if (complete) { try { localStorage.setItem(DONE_FLAG, new Date().toISOString()); } catch { /* storage full: banner may show once more */ } }
   return { result, complete };
 }
 

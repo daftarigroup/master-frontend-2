@@ -2,6 +2,7 @@
 // Storage Manager for PMS - Synchronous localStorage cache with asynchronous PostgreSQL API sync
 import { toast } from 'sonner';
 import { pmsApi } from '../services/pmsApiClient';
+import { pmsApi as pmsGeneric } from '../services/pmsApi';
 import { formatDateForInput } from './pmsHelpers';
 import { track, syncFail, externalize } from './pmsSync';
 
@@ -1035,7 +1036,7 @@ export const getEmailLogsForProject = (projectName: string, projectNo: string, a
 // so Sub-Contractor billing can pick them and take rates from them.
 export const syncBackendPOsToLocal = async (): Promise<void> => {
   try {
-    const res: any = await pmsApi.get('/pos');
+    const res: any = await pmsGeneric.get('/pos?scope=all');
     const pos: any[] = Array.isArray(res) ? res : res?.data || [];
     if (!pos.length) return;
     syncExternalPurchaseOrdersFromMaster(

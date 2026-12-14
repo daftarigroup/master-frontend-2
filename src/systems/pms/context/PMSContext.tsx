@@ -24,6 +24,18 @@ export interface PMSContextType {
 
 const STORAGE_PROJECT_KEY = 'pms_selected_project';
 
+// localStorage can be full (old browser cache) or blocked: that must never crash a render. Keeps a slim copy.
+const persistSelected = (project: any) => {
+  try {
+    localStorage.setItem(STORAGE_PROJECT_KEY, JSON.stringify(project));
+  } catch {
+    try {
+      const { id, serial_no, serialNo, project_name, projectName } = project || {};
+      localStorage.setItem(STORAGE_PROJECT_KEY, JSON.stringify({ id, serial_no, serialNo, project_name, projectName }));
+    } catch { /* ignore: the in-memory selection still works */ }
+  }
+};
+
 const PMSContext = createContext<PMSContextType | undefined>(undefined);
 
 export const PMSProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -66,7 +78,7 @@ export const PMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!prev) return null;
         const matched = list.find((p: PMSProject) => p.id === prev.id || p.serial_no === prev.serial_no);
         if (matched) {
-          localStorage.setItem(STORAGE_PROJECT_KEY, JSON.stringify(matched));
+          persistSelected(matched);
           return matched;
         }
         return prev;
@@ -86,7 +98,7 @@ export const PMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSelectedProjectState(project);
     try {
       if (project) {
-        localStorage.setItem(STORAGE_PROJECT_KEY, JSON.stringify(project));
+        persistSelected(project);
       } else {
         localStorage.removeItem(STORAGE_PROJECT_KEY);
       }
