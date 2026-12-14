@@ -14,6 +14,8 @@ export interface ActiveProject {
   [k: string]: any;
 }
 
+// In-memory copy so the sidebar still works when localStorage is full / blocked
+let memActive: ActiveProject | null = null;
 let cachedRaw: string | null | undefined;
 let cachedVal: ActiveProject | null = null;
 
@@ -22,8 +24,9 @@ export const getActiveProject = (): ActiveProject | null => {
   try {
     raw = localStorage.getItem(KEY);
   } catch {
-    return null;
+    return memActive;
   }
+  if (!raw) return memActive;
   if (raw === cachedRaw) return cachedVal;
   cachedRaw = raw;
   try {
@@ -35,19 +38,28 @@ export const getActiveProject = (): ActiveProject | null => {
 };
 
 export const setActiveProject = (p: any | null) => {
-  try {
-    if (p) {
-      const serial = p.serialNo || p.serial_no || '';
-      const name = p.projectName || p.project_name || '';
-      localStorage.setItem(
-        KEY,
-        JSON.stringify({ ...p, serialNo: serial, serial_no: serial, projectName: name, project_name: name })
-      );
-    } else {
-      localStorage.removeItem(KEY);
+  if (p) {
+    const serial = p.serialNo || p.serial_no || '';
+    const name = p.projectName || p.project_name || '';
+    const full = { ...p, serialNo: serial, serial_no: serial, projectName: name, project_name: name };
+    memActive = full;
+    try {
+      localStorage.setItem(KEY, JSON.stringify(full));
+    } catch (e) {
+      console.warn('PMS: could not persist active project, trying slim copy', e);
+      try {
+        localStorage.setItem(KEY, JSON.stringify({ id: p.id, serialNo: serial, serial_no: serial, projectName: name, project_name: name }));
+      } catch (e2) {
+        console.warn('PMS: active project kept in memory only', e2);
+      }
     }
-  } catch {
-    /* ignore */
+  } else {
+    memActive = null;
+    try {
+      localStorage.removeItem(KEY);
+    } catch {
+      /* ignore */
+    }
   }
   window.dispatchEvent(new Event(EVENT));
 };
