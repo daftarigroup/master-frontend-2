@@ -54,13 +54,11 @@ export default function FinalApproval() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(50);
 
-  // A project is listed once at least one PO has been created for it (PO History)
+  // Every project is listed here right after it is created
   const refresh = async () => {
     try {
-      const [allProjects, posRes] = await Promise.all([fetchProjects(), poApi.get('/pos')]);
-      const poList = Array.isArray(posRes) ? posRes : posRes?.data || [];
-      const withPo = new Set(poList.map((po) => String(po.project_id)));
-      const eligibleProjects = scopeProjects(allProjects).filter((p) => withPo.has(String(p.id)));
+      const allProjects = await fetchProjects();
+      const eligibleProjects = scopeProjects(allProjects);
 
       const approvals = await fetchFinalApprovals(eligibleProjects);
       setProjects(eligibleProjects);
