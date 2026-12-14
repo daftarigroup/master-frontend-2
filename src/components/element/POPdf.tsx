@@ -620,7 +620,7 @@ export default function PoojaPOFormat(props: POPdfProps) {
                             )}
                             {threadCharges > 0 && (
                                 <View style={styles.totalRow}>
-                                    <Text style={styles.totalLabel}>Thread Charges:</Text>
+                                    <Text style={styles.totalLabel}>Freight Charges:</Text>
                                     <Text style={styles.totalValue}>
                                         {formatCurrency(threadCharges)}
                                     </Text>

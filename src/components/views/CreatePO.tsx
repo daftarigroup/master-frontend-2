@@ -2492,7 +2492,7 @@ const CreatePO = () => {
                                         </div>
                                         <hr />
                                         <div className="flex px-7 py-2 justify-between items-center">
-                                            <span>Thread Charges:</span>
+                                            <span>Freight Charges:</span>
                                             <Input
                                                 type="number"
                                                 min={0}

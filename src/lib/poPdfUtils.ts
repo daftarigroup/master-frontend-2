@@ -210,7 +210,15 @@ export async function buildPoPdfProps(
             discount: r.discount || 0,
             amount: calculateTotal(r.rate || 0, r.gst || 0, r.discount || 0, r.quantity || 0),
         })),
-        totalAmount: calculateGrandTotal(mappedItems),
+        transportationCharges: Number(first.transportationCharges) || 0,
+        threadCharges: Number(first.threadCharges) || 0,
+        totalAmount: parseFloat(
+            (
+                calculateGrandTotal(mappedItems) +
+                (Number(first.transportationCharges) || 0) +
+                (Number(first.threadCharges) || 0)
+            ).toFixed(2)
+        ),
         subtotal: calculateSubtotal(mappedItems),
         totalGst: calculateTotalGst(mappedItems),
         terms: buildTermsFromRow(first),

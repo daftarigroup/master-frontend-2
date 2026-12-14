@@ -26,6 +26,8 @@ interface PendingIndentsData {
     discountPercent: number;
     amount: number;
     totalPoAmount: number;
+    transportationCharges?: number;
+    threadCharges?: number;
     // preparedBy: string;
     // approvedBy: string;
     pdf: string;
@@ -195,6 +197,14 @@ export default () => {
             header: 'Total PO Amount',
             cell: ({ row }) => {
                 return <>&#8377;{row.original.totalPoAmount.toLocaleString()}</>;
+            },
+        },
+        {
+            id: 'freightCharges',
+            header: 'Freight Charges',
+            cell: ({ row }) => {
+                const t = (Number(row.original.transportationCharges) || 0) + (Number(row.original.threadCharges) || 0);
+                return <>&#8377;{t.toLocaleString()}</>;
             },
         },
         { accessorKey: 'preparedBy', header: 'Prepared By' },

@@ -51,6 +51,7 @@ import {
     type GetLiftStoreInRecord,
 } from '@/services/getLiftService';
 import { createFullkittingEntry } from '@/services/fullkittingService';
+import { fetchPoMasterByPoNumber } from '@/services/poService';
 
 interface GetPurchaseData {
     indentNo: string;
@@ -978,6 +979,33 @@ export default function GetPurchase() {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedIndent, form, tableData]);
+
+    // Freight charges entered on the PO — prefill the lifting freight amount (still editable)
+    const [poFreightCharges, setPoFreightCharges] = useState(0);
+    useEffect(() => {
+        let cancelled = false;
+        setPoFreightCharges(0);
+        const poNo = selectedIndent?.poNumber;
+        if (!poNo) return;
+        fetchPoMasterByPoNumber(String(poNo))
+            .then((rows) => {
+                const first: any = rows?.[0];
+                if (cancelled || !first) return;
+                setPoFreightCharges(
+                    (Number(first.transportationCharges) || 0) + (Number(first.threadCharges) || 0)
+                );
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [selectedIndent?.poNumber]);
+
+    const transportationIncludeWatcher = form.watch('transportationInclude');
+    useEffect(() => {
+        if (transportationIncludeWatcher === 'Yes' && poFreightCharges > 0 && !Number(form.getValues('amount'))) {
+            form.setValue('amount', poFreightCharges);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [transportationIncludeWatcher, poFreightCharges]);
 
     const typeOfBillWatcher = useWatch({ control: form.control, name: 'typeOfBill' }) || 'independent';
     const itemsWatcher = useWatch({ control: form.control, name: 'items' }) || [];
