@@ -1,5 +1,7 @@
 // @ts-nocheck
 import React, { useState, useEffect } from 'react';
+import { useProjectOrMinor } from '@/systems/pms/data/hooks';
+import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Search, Eye, X, FileText, Info, ArrowLeft, Building2, MapPin, Calendar, Tag, FilePlus } from 'lucide-react';
 import { getReqMaterials, getProjectOrMinor } from '@/systems/pms/utils/storageManager';
@@ -12,6 +14,8 @@ export default function AllReqMaterial() {
   const navigate = useNavigate();
 
   const [project, setProject] = useState(null);
+
+  const projRes = useProjectOrMinor(decodeURIComponent(projectNo || ''));
   const [reqMaterials, setReqMaterials] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [showImageModal, setShowImageModal] = useState(false);
@@ -26,10 +30,10 @@ export default function AllReqMaterial() {
     setReqMaterials(getReqMaterials());
     if (projectNo) {
       const decodedNo = decodeURIComponent(projectNo);
-      const found = getProjectOrMinor(decodedNo);
+      const found = projRes.data;
       setProject(found || null);
     }
-  }, [projectNo]);
+  }, [projectNo, projRes.data]);
 
   // Flatten indents by product for table display
   const flattenedRows = reqMaterials.flatMap(indent =>

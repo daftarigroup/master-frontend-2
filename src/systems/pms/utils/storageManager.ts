@@ -2,12 +2,12 @@
 // Storage Manager for PMS - Synchronous localStorage cache with asynchronous PostgreSQL API sync
 import { toast } from 'sonner';
 import { pmsApi } from '../services/pmsApiClient';
-import { saveFileToIndexedDB, getFileFromIndexedDB } from './fileStorage';
 import { formatDateForInput } from './pmsHelpers';
-import { setDirty, setDeleted } from './syncState';
+import { track, syncFail, externalize } from './pmsSync';
 
 // Minor creations still in flight: the server rejects data for a minor it does not have yet
 const pendingMinors = new Map<string, Promise<any>>();
+const designQueue = new Map<string, Promise<any>>();
 const afterMinor = (ownerId: string): Promise<any> => pendingMinors.get(ownerId) || Promise.resolve();
 
 export const toInputDateFormat = (d: any): string => {
@@ -40,25 +40,33 @@ export const STORAGE_KEYS = {
   EMAIL_LOGS: 'pcb_email_logs_v1'
 };
 
-export const getFromStorage = (key: string): any => {
-  if (typeof window === 'undefined') return null;
-  try {
-    const val = localStorage.getItem(key);
-    return val ? JSON.parse(val) : null;
-  } catch (err) {
-    console.error(`Error reading ${key} from localStorage:`, err);
-    return null;
-  }
+// The server is the source of truth. This is only the session's in-memory copy of it (filled by pmsLoader.loadAll):
+// nothing is written to localStorage, so there is no quota, no stale copy and no per-device data.
+const memStore = new Map<string, any>();
+const clone = (v: any) => {
+  try { return structuredClone(v); } catch { return JSON.parse(JSON.stringify(v)); }
 };
 
+export const getFromStorage = (key: string): any => (memStore.has(key) ? clone(memStore.get(key)) : null);
+
 export const saveToStorage = (key: string, data: any): void => {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(key, JSON.stringify(data));
-  } catch (err) {
-    console.error(`Error writing ${key} to localStorage:`, err);
-  }
+  memStore.set(key, clone(data));
 };
+
+// After a file is uploaded, swap its embedded data: URL for the signed link everywhere in memory
+const swapInStore = (from: string, to: string) => {
+  const replace = (v: any): any => {
+    if (typeof v === 'string') return v === from ? to : v;
+    if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) v[i] = replace(v[i]); return v; }
+    if (v && typeof v === 'object') { for (const k of Object.keys(v)) v[k] = replace(v[k]); return v; }
+    return v;
+  };
+  memStore.forEach((val, key) => memStore.set(key, replace(val)));
+};
+
+// Sends one record to the server (files go to S3 first). A failure tells the user and reloads the server's copy.
+const push = (what: string, record: any, scope: { project?: string; kind?: string }, send: (prepared: any) => Promise<any>): Promise<any> =>
+  track((async () => send(await externalize(record, scope, swapInStore))) ()).catch(err => syncFail(what, err));
 
 // Initialize default sample data or sync from API
 export const initializeStorage = async (): Promise<void> => {
@@ -125,10 +133,7 @@ export const saveProject = (project: any): any => {
   }
   saveProjects(projects);
 
-  // Sync to backend
-  pmsApi.createProject(project).catch(err => {
-    console.warn('PMS API: Failed to sync project creation to backend', err);
-  });
+  push('project', project, { project: project.serialNo, kind: 'project' }, p => pmsApi.createProject(p));
 
   return project;
 };
@@ -143,9 +148,7 @@ export const updateProject = (updated: any): void => {
 
   // Sync to backend
   const idOrSerial = updated.serialNo || updated.id;
-  pmsApi.updateProject(idOrSerial, updated).catch(err => {
-    console.warn('PMS API: Failed to sync project update to backend', err);
-  });
+  push('project', updated, { project: String(idOrSerial), kind: 'project' }, p => pmsApi.updateProject(idOrSerial, p));
 };
 
 export const deleteProject = (id: string): void => {
@@ -168,9 +171,7 @@ export const deleteProject = (id: string): void => {
   getMinors().filter(m => m.projectNo === projectNo).forEach(m => deleteMinor(m.id));
 
   // Sync to backend
-  pmsApi.deleteProject(projectNo).catch(err => {
-    console.warn('PMS API: Failed to delete project on backend', err);
-  });
+  track(pmsApi.deleteProject(projectNo)).catch(err => syncFail('project deletion', err));
 };
 
 // --- Project Design Operations ---
@@ -189,7 +190,7 @@ export const getDesignByProject = (projectNo: string): any[] => {
 export const saveDesignForProject = (projectNo: string, rows: any[]): any => {
   const designs = getDesigns();
   const idx = designs.findIndex(d => d.projectNo === projectNo);
-  const record = { projectNo, rows, updatedAt: new Date().toISOString() };
+  const record = { projectNo, rows, updatedAt: new Date().toISOString(), serverUpdatedAt: idx >= 0 ? designs[idx].serverUpdatedAt : null };
   if (idx >= 0) {
     designs[idx] = record;
   } else {
@@ -197,11 +198,23 @@ export const saveDesignForProject = (projectNo: string, rows: any[]): any => {
   }
   saveDesigns(designs);
 
-  // Sync to backend
-  afterMinor(projectNo).then(() => pmsApi.upsertDesign(projectNo, rows)).catch(err => {
-    setDirty(`d:${projectNo}`);
-    console.warn('PMS API: Failed to sync design to backend', err);
-  });
+  // Saves for one design run one after another; each carries the version it was based on, so a save made
+  // on top of someone else's newer version is rejected (409) instead of silently overwriting it.
+  const previous = designQueue.get(projectNo) || Promise.resolve();
+  const next = previous.then(() => afterMinor(projectNo)).then(() =>
+    push('design', rows, { project: projectNo, kind: 'design' }, async (prepared) => {
+      const stamp = (getFromStorage(STORAGE_KEYS.DESIGNS) || []).find(d => d.projectNo === projectNo)?.serverUpdatedAt || null;
+      const res: any = await pmsApi.upsertDesign(projectNo, prepared, stamp);
+      const saved = res?.data?.updated_at ?? res?.updated_at;
+      if (saved) {
+        const all = getDesigns();
+        const i = all.findIndex(d => d.projectNo === projectNo);
+        if (i >= 0) { all[i] = { ...all[i], serverUpdatedAt: saved }; saveDesigns(all); }
+      }
+      return res;
+    })
+  );
+  designQueue.set(projectNo, next);
 
   return record;
 };
@@ -237,10 +250,7 @@ export const upsertFinalizeConsultant = (record: any): any => {
   }
   saveFinalizeConsultants(data);
 
-  // Sync to backend
-  pmsApi.upsertFinalizeConsultant(record.projectNo, record).catch(err => {
-    console.warn('PMS API: Failed to sync finalize consultant to backend', err);
-  });
+  push('consultants', record, { project: record.projectNo, kind: 'consultant' }, r => pmsApi.upsertFinalizeConsultant(record.projectNo, r));
 
   return saved;
 };
@@ -270,10 +280,7 @@ export const upsertDrawingUpload = (record: any): any => {
   }
   saveDrawingUploads(data);
 
-  // Sync to backend
-  pmsApi.upsertDrawingUpload(record.projectNo, record).catch(err => {
-    console.warn('PMS API: Failed to sync drawing upload to backend', err);
-  });
+  push('drawing upload', record, { project: record.projectNo, kind: 'drawing' }, r => pmsApi.upsertDrawingUpload(record.projectNo, r));
 
   return saved;
 };
@@ -327,10 +334,7 @@ export const upsertFinalApproval = (record: any): any => {
   }
   saveFinalApprovals(data);
 
-  // Sync to backend
-  pmsApi.upsertFinalApproval(record.projectNo, record).catch(err => {
-    console.warn('PMS API: Failed to sync final approval to backend', err);
-  });
+  push('final approval', record, { project: record.projectNo, kind: 'approval' }, r => pmsApi.upsertFinalApproval(record.projectNo, r));
 
   return saved;
 };
@@ -358,10 +362,7 @@ export const addDrawingMinors = (projectNo: string, newMinors: any[]): any => {
   }
   saveDrawings(data);
 
-  // Sync to backend
-  pmsApi.upsertDrawings(projectNo, data.find(d => d.projectNo === projectNo)).catch(err => {
-    console.warn('PMS API: Failed to sync drawings to backend', err);
-  });
+  push('drawings', data.find(d => d.projectNo === projectNo), { project: projectNo, kind: 'drawing' }, r => pmsApi.upsertDrawings(projectNo, r));
 
   return data.find(d => d.projectNo === projectNo);
 };
@@ -373,9 +374,7 @@ export const deleteDrawingMinor = (projectNo: string, minorId: string): void => 
   data[idx] = { ...data[idx], minors: data[idx].minors.filter((m: any) => m.id !== minorId), updatedAt: new Date().toISOString() };
   saveDrawings(data);
 
-  pmsApi.upsertDrawings(projectNo, data[idx]).catch(err => {
-    console.warn('PMS API: Failed to sync drawings deletion to backend', err);
-  });
+  push('drawings', data[idx], { project: projectNo, kind: 'drawing' }, r => pmsApi.upsertDrawings(projectNo, r));
 };
 
 // --- Material Requirement Operations ---
@@ -391,9 +390,7 @@ export const saveReqMaterial = (indent: any): any => {
   saveReqMaterials(data);
 
   if (indent.projectNo) {
-    pmsApi.createMaterialRequirement(indent.projectNo, indent).catch(err => {
-      console.warn('PMS API: Failed to sync req material to backend', err);
-    });
+    push('material requirement', indent, { project: indent.projectNo, kind: 'material' }, r => pmsApi.createMaterialRequirement(indent.projectNo, r));
   }
 
   return indent;
@@ -420,32 +417,25 @@ export const saveExecution = (entry: any): any => {
   saveExecutions(data);
 
   if (entry.projectNo) {
-    afterMinor(entry.projectNo).then(() => pmsApi.createExecution(entry.projectNo, completeEntry)).catch(err => {
-      console.warn('PMS API: Failed to sync execution to backend', err);
-    });
+    push('execution entry', completeEntry, { project: entry.projectNo, kind: 'execution' }, r => afterMinor(entry.projectNo).then(() => pmsApi.createExecution(entry.projectNo, r)));
   }
 
   return completeEntry;
 };
 
-// Bulk save for sheet imports: one storage write. Returns false if the browser storage rejected it.
+// Bulk save for sheet imports. Uploaded one by one, in order; a failure reloads the server's copy so the screen
+// shows exactly what was saved.
 export const importExecutions = (entries: any[]): boolean => {
   if (!entries.length) return true;
   const data = [...getExecutions(), ...entries];
   saveExecutions(data);
-  if (getExecutions().length !== data.length) return false;
 
-  // uploaded one by one; anything that fails is retried by the next server sync
-  (async () => {
+  track((async () => {
     for (const entry of entries) {
-      try {
-        await afterMinor(entry.projectNo);
-        await pmsApi.createExecution(entry.projectNo, entry);
-      } catch (err) {
-        console.warn('PMS API: Failed to sync execution to backend', err);
-      }
+      await afterMinor(entry.projectNo);
+      await pmsApi.createExecution(entry.projectNo, entry);
     }
-  })();
+  })()).catch(err => syncFail('imported execution entries', err));
   return true;
 };
 
@@ -456,10 +446,7 @@ export const updateExecution = (id: string, updates: any): any => {
   data[idx] = { ...data[idx], ...updates };
   saveExecutions(data);
 
-  pmsApi.updateExecution(id, { data: data[idx] }).catch(err => {
-    setDirty(`e:${id}`);
-    console.warn('PMS API: Failed to sync execution update to backend', err);
-  });
+  push('execution entry', data[idx], { project: data[idx].projectNo, kind: 'execution' }, r => pmsApi.updateExecution(id, { data: r }));
 
   return data[idx];
 };
@@ -492,9 +479,7 @@ export const saveActual = (entry: any): any => {
   saveActuals(data);
 
   if (entry.projectNo) {
-    pmsApi.createActual(entry.projectNo, completeEntry).catch(err => {
-      console.warn('PMS API: Failed to sync actual to backend', err);
-    });
+    push('actual measurement', completeEntry, { project: entry.projectNo, kind: 'actual' }, r => afterMinor(entry.projectNo).then(() => pmsApi.createActual(entry.projectNo, r)));
   }
 
   return completeEntry;
@@ -507,10 +492,7 @@ export const updateActual = (id: string, updates: any): any => {
   data[idx] = { ...data[idx], ...updates };
   saveActuals(data);
 
-  pmsApi.updateActual(id, { data: data[idx] }).catch(err => {
-    setDirty(`a:${id}`);
-    console.warn('PMS API: Failed to sync actual update to backend', err);
-  });
+  push('actual measurement', data[idx], { project: data[idx].projectNo, kind: 'actual' }, r => pmsApi.updateActual(id, { data: r }));
 
   return data[idx];
 };
@@ -540,9 +522,7 @@ export const addRMBill = (bill: any): any => {
   saveRMBills(data);
 
   if (bill.projectNo) {
-    pmsApi.createRMBill(bill.projectNo, bill).catch(err => {
-      console.warn('PMS API: Failed to sync RM bill to backend', err);
-    });
+    push('bill', bill, { project: bill.projectNo, kind: 'bill' }, r => pmsApi.createRMBill(bill.projectNo, r));
   }
 
   return bill;
@@ -555,9 +535,7 @@ export const updateRMBill = (id: string, updates: any): any => {
   data[idx] = { ...data[idx], ...updates };
   saveRMBills(data);
 
-  pmsApi.updateRMBill(id, updates).catch(err => {
-    console.warn('PMS API: Failed to sync RM bill update to backend', err);
-  });
+  push('bill', updates, { project: data[idx].projectNo, kind: 'bill' }, r => pmsApi.updateRMBill(id, r));
 
   return data[idx];
 };
@@ -597,9 +575,7 @@ export const upsertStageEntry = (entry: any): any => {
   }
   saveStageEntries(data);
 
-  pmsApi.upsertStageEntry(entry.id, record).catch(err => {
-    console.warn('PMS API: Failed to sync stage entry to backend', err);
-  });
+  push('stage entry', record, { project: entry.projectNo, kind: 'stage' }, r => afterMinor(entry.projectNo).then(() => pmsApi.upsertStageEntry(entry.id, r)));
 
   return record;
 };
@@ -624,9 +600,8 @@ export const saveMinor = (minor: any): void => {
   saveMinors(data);
 
   if (minor.projectNo) {
-    const created = pmsApi.createMinor(minor.projectNo, minor).catch(err => {
-      console.warn('PMS API: Failed to sync minor to backend', err);
-    });
+    // later saves for this minor (design, entries) wait for it, because the server rejects data for an unknown minor
+    const created = push('minor', minor, { project: minor.projectNo, kind: 'minor' }, m => pmsApi.createMinor(minor.projectNo, m));
     pendingMinors.set(minor.id, created);
   }
 };
@@ -639,10 +614,7 @@ export const deleteMinor = (minorId: string): void => {
   saveStageEntries(getStageEntries().filter(s => s.projectNo !== minorId));
   saveSchedules(getSchedules().filter(s => s.minorId !== minorId));
 
-  pmsApi.deleteMinor(minorId).catch(err => {
-    setDeleted(minorId);
-    console.warn('PMS API: Failed to delete minor on backend', err);
-  });
+  track(pmsApi.deleteMinor(minorId)).catch(err => syncFail('minor deletion', err));
 };
 
 // --- Schedule Operations for Minors ---
@@ -659,15 +631,11 @@ export const saveScheduleForMinor = (minorId: string, scheduleData: any): any =>
   const existingIdx = all.findIndex(s => s.minorId === minorId);
   const fileId = scheduleData?.fileId || `sched_${minorId}`;
 
-  if (scheduleData?.fileUrl && (scheduleData.fileUrl.startsWith('data:') || scheduleData.fileUrl.startsWith('blob:'))) {
-    saveFileToIndexedDB(fileId, scheduleData.fileUrl);
-  }
-
   const record = {
     minorId,
     ...scheduleData,
     fileId,
-    fileUrl: scheduleData?.fileUrl && scheduleData.fileUrl.length > 10000 ? `idb:${fileId}` : (scheduleData?.fileUrl || ''),
+    fileUrl: scheduleData?.fileUrl || '',
     updatedAt: new Date().toISOString()
   };
   if (existingIdx >= 0) {
@@ -677,9 +645,7 @@ export const saveScheduleForMinor = (minorId: string, scheduleData: any): any =>
   }
   saveSchedules(all);
 
-  pmsApi.upsertSchedule(minorId, record).catch(err => {
-    console.warn('PMS API: Failed to sync schedule to backend', err);
-  });
+  push('schedule', record, { project: minorId, kind: 'schedule' }, r => afterMinor(minorId).then(() => pmsApi.upsertSchedule(minorId, r)));
 
   return record;
 };
@@ -913,9 +879,7 @@ export const saveProductsForPONumber = (poNumber: string, items: any[]): void =>
   allData[String(poNumber).trim()] = items;
   saveProductIMFData(allData);
 
-  pmsApi.upsertProductIMF(poNumber, items).catch(err => {
-    console.warn('PMS API: Failed to sync Product IMF to backend', err);
-  });
+  push('product IMF', items, { project: 'imf', kind: 'imf' }, r => pmsApi.upsertProductIMF(poNumber, r));
 };
 
 // --- Documentation Operations ---
@@ -954,8 +918,10 @@ export const addDocumentationFile = (doc: any): any => {
   const updated = [newDoc, ...all];
   saveDocumentationFiles(updated);
 
-  pmsApi.createDocument(newDoc).catch(err => {
-    console.warn('PMS API: Failed to sync document to backend', err);
+  push('document', newDoc, { project: newDoc.projectName || 'general', kind: 'document' }, r => {
+    // the server keeps the file reference in fileUrl
+    const ref = r.fileData && String(r.fileData).startsWith('pms-file:') ? r.fileData : r.fileUrl;
+    return pmsApi.createDocument({ ...r, fileData: '', fileUrl: ref || '' });
   });
 
   return newDoc;
@@ -967,6 +933,8 @@ export const updateDocumentationFile = (id: string, fields: any): any => {
   if (idx !== -1) {
     all[idx] = { ...all[idx], ...fields, updatedAt: new Date().toISOString() };
     saveDocumentationFiles(all);
+    const { fileData, ...changed } = fields || {};
+    push('document', changed, { project: all[idx].projectName || 'general', kind: 'document' }, r => pmsApi.updateDocument(id, r));
     return all[idx];
   }
   return null;
@@ -977,9 +945,7 @@ export const deleteDocumentationFile = (id: string): any[] => {
   const filtered = all.filter(d => d.id !== id);
   saveDocumentationFiles(filtered);
 
-  pmsApi.deleteDocument(id).catch(err => {
-    console.warn('PMS API: Failed to delete document on backend', err);
-  });
+  track(pmsApi.deleteDocument(id)).catch(err => syncFail('document deletion', err));
 
   return filtered;
 };
@@ -1043,9 +1009,7 @@ export const addEmailLog = (log: any): any => {
   const updated = [newLog, ...all];
   saveEmailLogs(updated);
 
-  pmsApi.createEmailLog(newLog).catch(err => {
-    console.warn('PMS API: Failed to sync email log to backend', err);
-  });
+  push('email log', newLog, { project: newLog.projectNo || 'general', kind: 'email' }, r => pmsApi.createEmailLog(r));
 
   return newLog;
 };

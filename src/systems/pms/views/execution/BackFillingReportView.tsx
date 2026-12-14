@@ -1,5 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useMemo, useState } from 'react';
+import { useProjectOrMinor } from '@/systems/pms/data/hooks';
+import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
@@ -33,6 +35,8 @@ export default function BackFillingReport() {
   const navigate = useNavigate();
 
   const [project, setProject] = useState(null);
+
+  const projRes = useProjectOrMinor(decodeURIComponent(projectNo || ''));
   const [entries, setEntries] = useState([]);
   const [designs, setDesigns] = useState([]);
 
@@ -42,7 +46,7 @@ export default function BackFillingReport() {
 
   useEffect(() => {
     const decodedNo = decodeURIComponent(projectNo || '');
-    const found = getProjectOrMinor(decodedNo);
+    const found = projRes.data;
     setProject(found || null);
 
     const execs = getExecutions().filter(e => e.projectNo === decodedNo);
@@ -50,7 +54,7 @@ export default function BackFillingReport() {
 
     setEntries(execs);
     setDesigns(des);
-  }, [projectNo]);
+  }, [projectNo, projRes.data]);
 
   // Data in Back Filling Report comes ONLY from Execution Details
   const allRows = useMemo(() => {
@@ -226,6 +230,8 @@ export default function BackFillingReport() {
     </div>
   );
 
+  const gate = projectGate(projRes);
+  if (gate) return gate;
   if (!project) {
     return (
       <div className="p-6 space-y-4">

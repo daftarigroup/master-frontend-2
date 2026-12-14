@@ -1,5 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState, useMemo } from 'react';
+import { useProjectOrMinor } from '@/systems/pms/data/hooks';
+import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
@@ -27,6 +29,8 @@ export default function ScheduleReport() {
   const navigate = useNavigate();
 
   const [project, setProject] = useState(null);
+
+  const projRes = useProjectOrMinor(decodeURIComponent(projectNo || ''));
   const [scheduleData, setScheduleData] = useState(null);
   const [resolvedPdfUrl, setResolvedPdfUrl] = useState('');
   const [loadingPdf, setLoadingPdf] = useState(true);
@@ -38,13 +42,13 @@ export default function ScheduleReport() {
 
   // Load project & schedule
   useEffect(() => {
-    if (!projectNo) return;
+    if (!projectNo || projRes.state === 'loading') return;
     const decoded = decodeURIComponent(projectNo);
-    const proj = getProjectOrMinor(decoded) || getProjectOrMinor(projectNo);
+    const proj = projRes.data;
     setProject(proj || { serialNo: decoded, projectName: 'Project', minorName: 'Minor' });
 
     loadSchedule(proj || { serialNo: decoded });
-  }, [projectNo]);
+  }, [projectNo, projRes.data]);
 
   const resolvePdfBlob = async (fileUrlOrId, fileIdFallback): Promise<Blob | null> => {
     if (!fileUrlOrId && !fileIdFallback) return null;
@@ -389,6 +393,8 @@ export default function ScheduleReport() {
     }, 0);
   }, [scheduleData]);
 
+  const gate = projectGate(projRes);
+  if (gate) return gate;
   if (!project) {
     return (
       <div className="p-0 sm:p-2 md:p-6 space-y-3 md:space-y-6 flex flex-col h-full min-h-0 bg-white">

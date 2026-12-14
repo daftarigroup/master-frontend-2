@@ -1,5 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useMemo, useState } from 'react';
+import { useProjectOrMinor } from '@/systems/pms/data/hooks';
+import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Building2, Calendar, Tag, Search, User, RotateCcw } from 'lucide-react';
 import { getExecutions, getProjectOrMinor } from '@/systems/pms/utils/storageManager';
@@ -60,6 +62,7 @@ export default function MurumDetails() {
   const { projectNo } = useParams();
   const navigate = useNavigate();
   const [project, setProject] = useState(null);
+  const projRes = useProjectOrMinor(decodeURIComponent(projectNo || ''));
   const [entries, setEntries] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [alignmentFilter, setAlignmentFilter] = useState('');
@@ -67,10 +70,10 @@ export default function MurumDetails() {
 
   useEffect(() => {
     const decodedNo = decodeURIComponent(projectNo || '');
-    const found = getProjectOrMinor(decodedNo);
+    const found = projRes.data;
     setProject(found || null);
     setEntries(getExecutions().filter(e => e.projectNo === decodedNo));
-  }, [projectNo]);
+  }, [projectNo, projRes.data]);
 
   // Group entries by component (alignment), ordered by Serial No
   const rawRows = useMemo(() => {
@@ -385,6 +388,8 @@ export default function MurumDetails() {
     );
   };
 
+  const gate = projectGate(projRes);
+  if (gate) return gate;
   if (!project) {
     return (
       <div className="p-6 space-y-4">

@@ -1,5 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState, useMemo } from 'react';
+import { useProjectOrMinor } from '@/systems/pms/data/hooks';
+import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -37,6 +39,7 @@ export default function ProductIMF() {
   const { projectNo } = useParams();
   const navigate = useNavigate();
   const [project, setProject] = useState(null);
+  const projRes = useProjectOrMinor(decodeURIComponent(projectNo || ''));
   const [selectedPo, setSelectedPo] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [items, setItems] = useState([]);
@@ -51,7 +54,7 @@ export default function ProductIMF() {
 
   useEffect(() => {
     const decodedNo = decodeURIComponent(projectNo || '');
-    const found = getProjectOrMinor(decodedNo);
+    const found = projRes.data;
     setProject(found || null);
 
     if (found) {
@@ -74,7 +77,7 @@ export default function ProductIMF() {
 
       setSelectedPo(initialPo || '');
     }
-  }, [projectNo, backendPos]);
+  }, [projectNo, backendPos, projRes.data]);
 
   // Load products whenever selectedPo changes: saved IMF -> backend PO items -> local cache
   useEffect(() => {
@@ -321,6 +324,8 @@ export default function ProductIMF() {
     </div>
   );
 
+  const gate = projectGate(projRes);
+  if (gate) return gate;
   if (!project) {
     return (
       <div className="p-6 space-y-4">

@@ -201,6 +201,9 @@ export const pmsApi = {
   deleteMinor: (minorId: string) =>
     apiClient.delete<{ success: boolean; message: string }>(`/pms/minors/${minorId}`),
 
+  getMinor: (minorId: string) =>
+    apiClient.get<{ success: boolean; data: any }>(`/pms/minors/${encodeURIComponent(minorId)}`),
+
   getSchedule: (minorId: string) =>
     apiClient.get<{ success: boolean; data: PMSSchedule | null }>(`/pms/minors/${minorId}/schedule`),
 
@@ -214,8 +217,30 @@ export const pmsApi = {
   getDesign: (projectId: string) =>
     apiClient.get<{ success: boolean; data: any[] }>(`/pms/projects/${projectId}/design`),
 
-  upsertDesign: (projectId: string, rows: any[]) =>
-    apiClient.put<{ success: boolean; data: any; message: string }>(`/pms/projects/${projectId}/design`, rows),
+  // { rows, updated_at } - send updated_at back as expectedUpdatedAt when saving so a stale save gets a 409
+  getDesignMeta: (projectId: string) =>
+    apiClient.get<{ success: boolean; data: { rows: any[]; updated_at: string | null } }>(`/pms/projects/${projectId}/design`, { params: { meta: 1 } }),
+
+  upsertDesign: (projectId: string, rows: any[], expectedUpdatedAt?: string | null) =>
+    apiClient.put<{ success: boolean; data: any; message: string }>(`/pms/projects/${projectId}/design`, rows,
+      expectedUpdatedAt ? { headers: { 'x-expected-updated-at': expectedUpdatedAt } } : undefined),
+
+  // Attachments (compressed and stored in S3 by the server)
+  uploadAttachment: (file: File | Blob, scope: { project?: string; kind?: string }, name?: string) => {
+    const fd = new FormData();
+    fd.append('project', scope.project || '');
+    fd.append('kind', scope.kind || '');
+    fd.append('file', file, name || (file as File).name || 'file');
+    return apiClient.post<{ success: boolean; data: { key: string; name: string; content_type: string; original_size: number; stored_size: number } }>('/pms/attachments', fd);
+  },
+  getAttachmentUrls: (keys: string[]) =>
+    apiClient.post<{ success: boolean; data: Record<string, string> }>('/pms/attachments/urls', { keys }),
+  listProductIMF: () =>
+    apiClient.get<{ success: boolean; data: Record<string, any[]> }>('/pms/product-imf'),
+  updateDocument: (docUid: string, data: any) =>
+    apiClient.patch<{ success: boolean; data: any }>(`/pms/documents/${encodeURIComponent(docUid)}`, data),
+  getAttachmentUrl: (key: string, download = false) =>
+    apiClient.get<{ success: boolean; data: { url: string } }>('/pms/attachments/url', { params: { key, ...(download ? { download: 1 } : {}) } }),
 
   // Execution DPR & Actuals
   listExecutions: (projectId: string, stageNumber?: number) =>

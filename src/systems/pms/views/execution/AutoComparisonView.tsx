@@ -1,5 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
+import { useProjectOrMinor } from '@/systems/pms/data/hooks';
+import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Building2, MapPin, Calendar, Tag, Search, User } from 'lucide-react';
 import { getProjects, getDesignByProject, getExecutions, getActuals, getProjectOrMinor } from '@/systems/pms/utils/storageManager';
@@ -68,6 +70,7 @@ export default function AutoComparison() {
   const { projectNo } = useParams();
   const navigate = useNavigate();
   const [project, setProject] = useState(null);
+  const projRes = useProjectOrMinor(decodeURIComponent(projectNo || ''));
   const [groups, setGroups] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [alignmentFilter, setAlignmentFilter] = useState('');
@@ -75,7 +78,7 @@ export default function AutoComparison() {
 
   useEffect(() => {
     const decodedNo = decodeURIComponent(projectNo || '');
-    const found = getProjectOrMinor(decodedNo);
+    const found = projRes.data;
     setProject(found || null);
 
     const designs = getDesignByProject(decodedNo);
@@ -195,7 +198,7 @@ export default function AutoComparison() {
       (g.executionFlags !== null || g.execution !== null)
     );
     setGroups(validGroups);
-  }, [projectNo]);
+  }, [projectNo, projRes.data]);
 
   // Unique Pipe Dia values across Design, Execution and Actual snapshots, sorted ascending
   // (small to high) - rendered as extra headers after the Type column
@@ -377,6 +380,8 @@ export default function AutoComparison() {
     </div>
   );
 
+  const gate = projectGate(projRes);
+  if (gate) return gate;
   if (!project) {
     return (
       <div className="p-6 space-y-4">

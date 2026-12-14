@@ -5,8 +5,9 @@ import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Building2, ChevronRight, FolderTree, ArrowLeft } from 'lucide-react';
 import { PMSProvider, usePMS } from '../context/PMSContext';
 import { migrateLocalStorageToPMS } from '../utils/localStorageMigrator';
-import { syncAllProjectData } from '../utils/serverSync';
-import { syncProjectsCache } from '../utils/storageManager';
+import '../utils/legacyData';
+import { loadAll, hasLoaded, lastLoadedAt } from '../utils/pmsLoader';
+import LegacyRecoveryBanner from '../components/LegacyRecoveryBanner';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 import { hasPageAccess } from '@/lib/permissions';
@@ -93,16 +94,25 @@ const PMSHeader: React.FC = () => {
 };
 
 export const PMSLayout: React.FC = () => {
-  // Pages read the browser cache when they mount, so load server data first (never block longer than 15s)
-  const [synced, setSynced] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setSynced(true), 15000);
+  // The server is the source of truth: load it into memory before any page reads it. No offline mode, so a
+  // failed load is shown as an error with a retry, never silently replaced by old data.
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>(hasLoaded() ? 'ready' : 'loading');
+  const [loadError, setLoadError] = useState('');
+  const load = () => {
+    setPhase(hasLoaded() ? 'ready' : 'loading');
     migrateLocalStorageToPMS()
-      // Cache the projects list first: pages resolve projects via getProjectOrMinor from this cache
-      .then(() => syncProjectsCache().catch(e => console.warn('PMS: projects cache sync failed', e)))
-      .then(syncAllProjectData)
-      .finally(() => setSynced(true));
-    return () => clearTimeout(timer);
+      .catch(() => {})
+      .then(() => loadAll())
+      .then(() => setPhase('ready'))
+      .catch((e) => { setLoadError(e?.message || 'Network error'); setPhase('error'); });
+  };
+  useEffect(() => {
+    load();
+    // keep the in-memory copy fresh without disturbing the open page (pages pick it up when they next open)
+    const refresh = () => { if (document.visibilityState === 'visible' && Date.now() - lastLoadedAt > 60_000) loadAll().catch(() => {}); };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => { document.removeEventListener('visibilitychange', refresh); window.removeEventListener('focus', refresh); };
   }, []);
 
   const { user } = useAuth();
@@ -119,7 +129,14 @@ export const PMSLayout: React.FC = () => {
       <div className="space-y-4 w-full">
         <PMSHeader />
         <ViewOnlyGuard locked={gateKeys.length > 0 && !may('EDIT')}>
-          {synced ? <Outlet /> : <div className="p-8 text-center text-sm text-muted-foreground">Loading project data…</div>}
+          {phase === 'ready' && (<><LegacyRecoveryBanner /><Outlet /></>)}
+          {phase === 'loading' && <div className="p-8 text-center text-sm text-muted-foreground">Loading project data…</div>}
+          {phase === 'error' && (
+            <div className="p-8 text-center space-y-3">
+              <p className="text-sm text-red-600">Could not load project data from the server ({loadError}).</p>
+              <Button variant="outline" size="sm" onClick={load}>Try again</Button>
+            </div>
+          )}
         </ViewOnlyGuard>
       </div>
     </PMSProvider>

@@ -1,5 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
+import { useProjectOrMinor } from '@/systems/pms/data/hooks';
+import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, Building2, MapPin, Calendar, Tag, Search, User, CreditCard } from 'lucide-react';
@@ -99,6 +101,7 @@ export default function ActualDetails() {
   const { projectNo } = useParams();
   const navigate = useNavigate();
   const [project, setProject] = useState(null);
+  const projRes = useProjectOrMinor(decodeURIComponent(projectNo || ''));
   const [entries, setEntries] = useState([]);
   const [designs, setDesigns] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -109,12 +112,12 @@ export default function ActualDetails() {
 
   useEffect(() => {
     const decodedNo = decodeURIComponent(projectNo || '');
-    const found = getProjectOrMinor(decodedNo);
+    const found = projRes.data;
     setProject(found || null);
     setEntries(getActuals().filter(e => e.projectNo === decodedNo));
     setDesigns(getDesignByProject(decodedNo));
     setRmBills(getRMBills());
-  }, [projectNo]);
+  }, [projectNo, projRes.data]);
 
   useEffect(() => {
     const onFocus = () => setRmBills(getRMBills());
@@ -465,6 +468,8 @@ export default function ActualDetails() {
     );
   };
 
+  const gate = projectGate(projRes);
+  if (gate) return gate;
   if (!project) {
     return (
       <div className="p-6 space-y-4">

@@ -1,5 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
+import { useProjectOrMinor } from '@/systems/pms/data/hooks';
+import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Building2, Calendar, FileText, Tag, TrendingUp } from 'lucide-react';
 import { getProjectOrMinor } from '@/systems/pms/utils/storageManager';
@@ -9,12 +11,13 @@ export default function RAPlanningPage() {
   const { projectNo } = useParams();
   const navigate = useNavigate();
   const [project, setProject] = useState<any>(null);
+  const projRes = useProjectOrMinor(decodeURIComponent(projectNo || ''));
 
   useEffect(() => {
     const decodedNo = decodeURIComponent(projectNo || '');
-    const found = getProjectOrMinor(decodedNo);
+    const found = projRes.data;
     setProject(found || null);
-  }, [projectNo]);
+  }, [projectNo, projRes.data]);
 
   const decodedNo = decodeURIComponent(projectNo || 'PN-002');
   const effectiveProjectNo = project?.isMinor ? (project.parentProjectNo || decodedNo) : decodedNo;

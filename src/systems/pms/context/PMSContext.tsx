@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { getActiveProject } from '../utils/activeProject';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { pmsApi } from '../services/pmsApiClient';
@@ -42,6 +43,16 @@ export const PMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     return null;
   });
+
+  // Keep the header in step with the sidebar's active project (set from the All Projects page)
+  useEffect(() => {
+    const sync = () => {
+      const a: any = getActiveProject();
+      setSelectedProjectState(a ? { ...a, serial_no: a.serial_no || a.serialNo, project_name: a.project_name || a.projectName } : null);
+    };
+    window.addEventListener('pms-active-project-change', sync);
+    return () => window.removeEventListener('pms-active-project-change', sync);
+  }, []);
 
   const refreshProjects = useCallback(async () => {
     setLoadingProjects(true);

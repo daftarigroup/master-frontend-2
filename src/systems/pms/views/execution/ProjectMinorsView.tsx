@@ -3,7 +3,9 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, Building2, FileText, Calendar, Tag, FileUp, Search, Activity, CalendarClock } from 'lucide-react';
-import { getMinors, getProjectOrMinor, deleteMinor, getDesignByProject, getExecutions, syncProjectsCache, getProjects, saveProjects } from '@/systems/pms/utils/storageManager';
+import { getMinors, getProjectOrMinor, deleteMinor, getDesignByProject, getExecutions } from '@/systems/pms/utils/storageManager';
+import { useProjectOrMinor } from '@/systems/pms/data/hooks';
+import { projectGate } from '@/systems/pms/components/ProjectGate';
 import ModalAlert from '@/systems/pms/components/ModalAlert';
 import AddMinorModal from './AddMinorModal';
 import MinorCard from './MinorCard';
@@ -14,7 +16,6 @@ export default function ProjectMinors() {
   const navigate = useNavigate();
 
   const [project, setProject] = useState(null);
-  const [loading, setLoading] = useState(false);
   const [minors, setMinors] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddMinorModal, setShowAddMinorModal] = useState(false);
@@ -24,36 +25,14 @@ export default function ProjectMinors() {
     setMinors(getMinors().filter(m => m.projectNo === decodedNo));
   };
 
+  // Server is the source of truth: project comes from the API, not the browser cache
+  const projRes = useProjectOrMinor(decodeURIComponent(projectNo || ''));
+
   useEffect(() => {
     const decodedNo = decodeURIComponent(projectNo || '');
-    const found = getProjectOrMinor(decodedNo);
-    setProject(found || null);
+    setProject(projRes.data || null);
     refreshMinors(decodedNo);
-    // Projects live in the backend; localStorage may not have them
-    if (!found) {
-      let cancelled = false;
-      setLoading(true);
-      (async () => {
-        try { await syncProjectsCache(); } catch (e) { console.warn('Minors: project sync failed', e); }
-        let p = getProjectOrMinor(decodedNo);
-        if (!p) {
-          // Fallback: fetch this single project straight from the backend
-          try {
-            const { pmsApi, normalizeProject } = await import('@/systems/pms/services/pmsApiClient');
-            const res: any = await pmsApi.getProject(decodedNo);
-            const raw = res?.data?.data ?? res?.data ?? res;
-            if (raw && (raw.serialNo || raw.serial_no)) {
-              const norm = normalizeProject(raw);
-              saveProjects([...getProjects().filter(x => x.serialNo !== norm.serialNo), norm]);
-              p = getProjectOrMinor(decodedNo);
-            }
-          } catch (e) { console.warn('Minors: project fetch failed', e); }
-        }
-        if (!cancelled) { setProject(p || null); setLoading(false); }
-      })();
-      return () => { cancelled = true; };
-    }
-  }, [projectNo]);
+  }, [projectNo, projRes.data]);
 
   const confirmDeleteMinor = () => {
     if (!deleteTarget) return;
@@ -83,9 +62,8 @@ export default function ProjectMinors() {
     ? Math.min(100, Math.round((totalMinorsExecutedRows / totalMinorsDesignRows) * 100))
     : (totalMinorsExecutedRows > 0 ? 100 : 0);
 
-  if (!project && loading) {
-    return <div className="p-6 text-sm text-gray-500">Loading project…</div>;
-  }
+  const gate = projectGate(projRes);
+  if (gate) return gate;
 
   if (!project) {
     return (

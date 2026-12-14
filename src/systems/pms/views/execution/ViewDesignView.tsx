@@ -1,5 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
+import { useProjectOrMinor } from '@/systems/pms/data/hooks';
+import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, Building2, MapPin, Calendar, Tag, Search, RotateCcw, Hammer, Ruler, ListChecks, Check, GitCompare, Mountain, Layers, Workflow, FileUp, UploadCloud, User, Sliders, Package, CheckSquare, CalendarClock, Download, ExternalLink, X, FileText, Table, Loader2 } from 'lucide-react';
@@ -27,6 +29,8 @@ export default function ViewDesign() {
   const navigate = useNavigate();
 
   const [project, setProject] = useState(null);
+
+  const projRes = useProjectOrMinor(decodeURIComponent(projectNo || ''));
   const [rows, setRows] = useState([]);
   const [showUploadDesignModal, setShowUploadDesignModal] = useState(false);
   const [execRow, setExecRow] = useState(null);
@@ -39,15 +43,12 @@ export default function ViewDesign() {
 
   useEffect(() => {
     const decodedNo = decodeURIComponent(projectNo || '');
-    const found = getProjectOrMinor(decodedNo);
+    const found = projRes.data;
     setProject(found || null);
     setRows(getDesignByProject(decodedNo));
     setExecutions(getExecutions());
     setActuals(getAllActuals());
-    if (!found) {
-      syncProjectsCache().then(() => setProject(getProjectOrMinor(decodedNo) || null)).catch(() => {});
-    }
-  }, [projectNo]);
+  }, [projectNo, projRes.data]);
 
   // Every design row's permanent Serial No = its position in the original uploaded order,
   // independent of any search/filter - this is what gets carried into Execution/Actual/Auto Comparison
@@ -228,6 +229,8 @@ export default function ViewDesign() {
     );
   };
 
+  const gate = projectGate(projRes);
+  if (gate) return gate;
   if (!project) {
     return (
       <div className="p-6 space-y-4">

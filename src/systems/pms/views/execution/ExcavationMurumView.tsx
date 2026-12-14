@@ -1,5 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
+import { useProjectOrMinor } from '@/systems/pms/data/hooks';
+import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Building2, MapPin, Calendar, Tag, Search, User } from 'lucide-react';
 import { getProjects, getExecutions, getProjectOrMinor } from '@/systems/pms/utils/storageManager';
@@ -33,15 +35,16 @@ export default function ExcavationMurum() {
   const { projectNo } = useParams();
   const navigate = useNavigate();
   const [project, setProject] = useState(null);
+  const projRes = useProjectOrMinor(decodeURIComponent(projectNo || ''));
   const [entries, setEntries] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     const decodedNo = decodeURIComponent(projectNo || '');
-    const found = getProjectOrMinor(decodedNo);
+    const found = projRes.data;
     setProject(found || null);
     setEntries(getExecutions().filter(e => e.projectNo === decodedNo));
-  }, [projectNo]);
+  }, [projectNo, projRes.data]);
 
   // One row per Execution entry (this page only shows entries once the Execution form has been
   // filled), ordered by Serial No - Mean Area / Mean Area 2 / Hard Strata Qty 2 all reference the
@@ -176,6 +179,8 @@ export default function ExcavationMurum() {
     filteredRows.reduce((s, r) => s + r.hardStrataQty2, 0).toFixed(3)
   ];
 
+  const gate = projectGate(projRes);
+  if (gate) return gate;
   if (!project) {
     return (
       <div className="p-6 space-y-4">
