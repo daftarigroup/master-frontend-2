@@ -6,6 +6,7 @@ import { Building2, ChevronRight, FolderTree, ArrowLeft } from 'lucide-react';
 import { PMSProvider, usePMS } from '../context/PMSContext';
 import { migrateLocalStorageToPMS } from '../utils/localStorageMigrator';
 import { syncAllProjectData } from '../utils/serverSync';
+import { syncProjectsCache } from '../utils/storageManager';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 import { hasPageAccess } from '@/lib/permissions';
@@ -97,6 +98,8 @@ export const PMSLayout: React.FC = () => {
   useEffect(() => {
     const timer = setTimeout(() => setSynced(true), 15000);
     migrateLocalStorageToPMS()
+      // Cache the projects list first: pages resolve projects via getProjectOrMinor from this cache
+      .then(() => syncProjectsCache().catch(e => console.warn('PMS: projects cache sync failed', e)))
       .then(syncAllProjectData)
       .finally(() => setSynced(true));
     return () => clearTimeout(timer);
