@@ -399,6 +399,14 @@ export default function PmsPOHistoryView() {
                       ₹{Number(selectedPO.sub_total || selectedPO.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>
                   </div>
+                  {Number(selectedPO.freight_charges) > 0 && (
+                    <div className="flex justify-between text-slate-600">
+                      <span>Freight Charges:</span>
+                      <span className="font-semibold text-slate-800">
+                        ₹{Number(selectedPO.freight_charges).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-slate-600">
                     <span>GST:</span>
                     <span className="font-semibold text-slate-800">

@@ -18,7 +18,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
-import { cn, formatDate } from '@/lib/utils';
+import { cn, formatDate, calculatePoTotals } from '@/lib/utils';
 import POPdf, { type POPdfProps } from '@/components/element/POPdf';
 import { PDFViewer, pdf } from '@react-pdf/renderer';
 import { emailApi } from '@/lib/apiClient';
@@ -215,6 +215,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
 
   // Description
   const [description, setDescription] = useState('');
+  const [freightCharges, setFreightCharges] = useState<number | ''>('');
 
   // Line items table
   const [lineItems, setLineItems] = useState<any[]>([]);
@@ -325,6 +326,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
     setSubContractorEmail(po.sub_contractor_email || '');
 
     setDescription(po.remarks || po.description || '');
+    setFreightCharges(Number(po.freight_charges) > 0 ? Number(po.freight_charges) : '');
 
     if (Array.isArray(po.items) && po.items.length > 0) {
       setLineItems(
@@ -537,28 +539,23 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
     setLineItems((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  // Calculations
-  const subTotal = useMemo(() => {
-    return lineItems.reduce((acc, it) => {
-      const q = Number(it.quantity) || 0;
-      const r = Number(it.rate) || 0;
-      const d = Number(it.discount_percent) || 0;
-      return acc + q * r * (1 - d / 100);
-    }, 0);
-  }, [lineItems]);
-
-  const gstAmount = useMemo(() => {
-    return lineItems.reduce((acc, it) => {
-      const q = Number(it.quantity) || 0;
-      const r = Number(it.rate) || 0;
-      const d = Number(it.discount_percent) || 0;
-      const g = Number(it.gst_percent) || 0;
-      const base = q * r * (1 - d / 100);
-      return acc + (base * g) / 100;
-    }, 0);
-  }, [lineItems]);
-
-  const grandTotal = useMemo(() => subTotal + gstAmount, [subTotal, gstAmount]);
+  // Calculations — item total, then freight is added and GST is charged on the whole amount
+  const poTotals = useMemo(
+    () =>
+      calculatePoTotals(
+        lineItems.map((it) => ({
+          quantity: Number(it.quantity) || 0,
+          rate: Number(it.rate) || 0,
+          discountPercent: Number(it.discount_percent) || 0,
+          gstPercent: Number(it.gst_percent) || 0,
+        })),
+        { freight: Number(freightCharges) || 0 }
+      ),
+    [lineItems, freightCharges]
+  );
+  const subTotal = poTotals.subtotal;
+  const gstAmount = poTotals.totalGst;
+  const grandTotal = poTotals.grandTotal;
 
   // ── Terms Handlers ───────────────────────────────────────────────────────────
 
@@ -609,6 +606,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
     setSubContractorPhone('');
     setSubContractorEmail('');
     setDescription('');
+    setFreightCharges('');
     setLineItems([]);
     setTerms([...DEFAULT_TERMS]);
     setSelectedIndent(null);
@@ -658,6 +656,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
         discount: Number(it.discount_percent) || 0,
         amount: Number(it.amount) || 0,
       })),
+      freightCharges: Number(freightCharges) || 0,
       totalAmount: grandTotal,
       subtotal: subTotal,
       totalGst: gstAmount,
@@ -718,6 +717,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
         remarks: description,
         sub_total: subTotal,
         gst_amount: gstAmount,
+        freight_charges: Number(freightCharges) || 0,
         grand_total: grandTotal,
         terms: terms,
         line_items: lineItems.map((it) => ({
@@ -1339,8 +1339,27 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
                 </span>
               </p>
               <hr className="border-slate-200" />
+              <div className="flex px-6 py-2 justify-between items-center">
+                <span className="text-slate-600">Freight Charges:</span>
+                <Input
+                  type="number"
+                  min={0}
+                  step="any"
+                  className="h-8 w-28 text-right bg-white text-xs"
+                  value={freightCharges}
+                  onChange={(e) => setFreightCharges(e.target.value === '' ? '' : Math.max(Number(e.target.value), 0))}
+                />
+              </div>
+              <hr className="border-slate-200" />
               <p className="flex px-6 py-2.5 justify-between">
-                <span className="text-slate-600">GST Amount:</span>
+                <span className="text-slate-600">
+                  GST Amount:
+                  {poTotals.extraCharges > 0 && (
+                    <span className="block text-[10px] text-slate-500">
+                      incl. {poTotals.extraGstPercent}% on freight ({poTotals.extraGst.toFixed(2)})
+                    </span>
+                  )}
+                </span>
                 <span className="font-semibold text-slate-800">
                   {gstAmount.toFixed(2)}
                 </span>

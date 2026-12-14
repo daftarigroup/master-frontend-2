@@ -3,7 +3,7 @@ import React from 'react';
 import { toast } from 'sonner';
 import POPdf, { type POPdfProps } from '@/components/element/POPdf';
 import { getLogoBase64 } from '@/lib/issuePdfUtils';
-import { calculateGrandTotal, calculateSubtotal, calculateTotal, calculateTotalGst, formatDate } from '@/lib/utils';
+import { calculatePoTotals, calculateTotal, formatDate } from '@/lib/utils';
 import { fetchMasterData, fetchPoMasterByPoNumber, type PoMasterRecord } from '@/services/poService';
 
 /**
@@ -177,6 +177,11 @@ export async function buildPoPdfProps(
         gstPercent: r.gst || 0,
     }));
 
+    const totals = calculatePoTotals(mappedItems, {
+        transportation: Number(first.transportationCharges) || 0,
+        freight: Number(first.freightCharges) || 0,
+    });
+
     return {
         poNumber: first.poNumber,
         poDate: first.po_created_date ? formatDate(first.po_created_date) : (first.timestamp ? formatDate(first.timestamp) : ((first as any).created_at ? formatDate((first as any).created_at) : '')),
@@ -211,16 +216,10 @@ export async function buildPoPdfProps(
             amount: calculateTotal(r.rate || 0, r.gst || 0, r.discount || 0, r.quantity || 0),
         })),
         transportationCharges: Number(first.transportationCharges) || 0,
-        threadCharges: Number(first.threadCharges) || 0,
-        totalAmount: parseFloat(
-            (
-                calculateGrandTotal(mappedItems) +
-                (Number(first.transportationCharges) || 0) +
-                (Number(first.threadCharges) || 0)
-            ).toFixed(2)
-        ),
-        subtotal: calculateSubtotal(mappedItems),
-        totalGst: calculateTotalGst(mappedItems),
+        freightCharges: Number(first.freightCharges) || 0,
+        totalAmount: totals.grandTotal,
+        subtotal: totals.subtotal,
+        totalGst: totals.totalGst,
         terms: buildTermsFromRow(first),
         logo: logoBase64 || '/logo.png',
         companyName: firmCompany?.companyName || (masterData as any).companyName || '',

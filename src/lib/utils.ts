@@ -161,6 +161,53 @@ export function calculateGrandTotal(
 }
 
 
+export interface PoTotals {
+    /** Sum of item amounts before GST (after discount) */
+    subtotal: number;
+    /** Transportation + freight, before GST */
+    extraCharges: number;
+    /** GST on the items themselves */
+    itemGst: number;
+    /** GST charged on transportation + freight */
+    extraGst: number;
+    /** itemGst + extraGst — the "GST Amount" shown on the PO */
+    totalGst: number;
+    /** Effective GST % applied on the extra charges (blended item rate) */
+    extraGstPercent: number;
+    grandTotal: number;
+}
+
+/**
+ * PO totals the way the vendor's tax invoice does it: item total, then freight /
+ * transportation are added, and GST is charged on that whole taxable amount.
+ * Freight carries the same GST rate as the goods (blended rate when items have
+ * different GST %).
+ */
+export function calculatePoTotals(
+    items: { rate: number; quantity: number; discountPercent: number; gstPercent: number }[],
+    charges: { transportation?: number; freight?: number } = {}
+): PoTotals {
+    const subtotal = calculateSubtotal(items);
+    const itemGst = calculateTotalGst(items);
+    const extraCharges = parseFloat(
+        ((Number(charges.transportation) || 0) + (Number(charges.freight) || 0)).toFixed(2)
+    );
+    const extraGstPercent = subtotal > 0 ? (itemGst / subtotal) * 100 : 0;
+    const extraGst = parseFloat(((extraCharges * extraGstPercent) / 100).toFixed(2));
+    const totalGst = parseFloat((itemGst + extraGst).toFixed(2));
+    const grandTotal = parseFloat((subtotal + extraCharges + totalGst).toFixed(2));
+    return {
+        subtotal,
+        extraCharges,
+        itemGst,
+        extraGst,
+        totalGst,
+        extraGstPercent: parseFloat(extraGstPercent.toFixed(2)),
+        grandTotal,
+    };
+}
+
+
 export function formatNumber(num: number) {
     if (num >= 1_000_000_000) {
         return (num / 1_000_000_000).toFixed(1).replace(/\.0$/, '') + 'B';

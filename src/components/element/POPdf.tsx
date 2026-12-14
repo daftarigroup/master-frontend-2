@@ -363,7 +363,7 @@ export interface POPdfProps {
     subtotal: number;
     totalGst: number;
     transportationCharges?: number;
-    threadCharges?: number;
+    freightCharges?: number;
     terms: { num: string; text: string }[];
 }
 
@@ -403,7 +403,7 @@ export default function PoojaPOFormat(props: POPdfProps) {
         subtotal,
         totalGst,
         transportationCharges = 0,
-        threadCharges = 0,
+        freightCharges = 0,
         terms,
     } = props;
 
@@ -606,10 +606,6 @@ export default function PoojaPOFormat(props: POPdfProps) {
                                 <Text style={styles.totalLabel}>Total:</Text>
                                 <Text style={styles.totalValue}>{formatCurrency(subtotal)}</Text>
                             </View>
-                            <View style={styles.totalRow}>
-                                <Text style={styles.totalLabel}>GST Amount:</Text>
-                                <Text style={styles.totalValue}>{formatCurrency(totalGst)}</Text>
-                            </View>
                             {transportationCharges > 0 && (
                                 <View style={styles.totalRow}>
                                     <Text style={styles.totalLabel}>Transportation Charges:</Text>
@@ -618,14 +614,18 @@ export default function PoojaPOFormat(props: POPdfProps) {
                                     </Text>
                                 </View>
                             )}
-                            {threadCharges > 0 && (
+                            {freightCharges > 0 && (
                                 <View style={styles.totalRow}>
                                     <Text style={styles.totalLabel}>Freight Charges:</Text>
                                     <Text style={styles.totalValue}>
-                                        {formatCurrency(threadCharges)}
+                                        {formatCurrency(freightCharges)}
                                     </Text>
                                 </View>
                             )}
+                            <View style={styles.totalRow}>
+                                <Text style={styles.totalLabel}>GST Amount:</Text>
+                                <Text style={styles.totalValue}>{formatCurrency(totalGst)}</Text>
+                            </View>
                             <View
                                 style={[
                                     styles.totalRow,

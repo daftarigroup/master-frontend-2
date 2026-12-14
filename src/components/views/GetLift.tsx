@@ -31,7 +31,7 @@ import { useSheets } from '@/context/SheetsContext';
 import { useProject } from '@/context/ProjectContext';
 import { hasPageAccess } from '@/components/element/PermissionGuard';
 import Heading from '../element/Heading';
-import { formatDate, formatDateTime, parseCustomDate, getPublicFileUrl } from '@/lib/utils';
+import { calculatePoTotals, formatDate, formatDateTime, parseCustomDate, getPublicFileUrl } from '@/lib/utils';
 import { filterByFirmAccess } from '@/lib/firmAccess';
 import { canDeleteStoreStage } from '@/lib/roleAccess';
 import StageDeleteDialog from '../element/StageDeleteDialog';
@@ -991,9 +991,20 @@ export default function GetPurchase() {
             .then((rows) => {
                 const first: any = rows?.[0];
                 if (cancelled || !first) return;
-                setPoFreightCharges(
-                    (Number(first.transportationCharges) || 0) + (Number(first.threadCharges) || 0)
+                // Freight + transportation with the GST that the PO charges on it
+                const { extraCharges, extraGst } = calculatePoTotals(
+                    rows.map((r: any) => ({
+                        rate: r.rate || 0,
+                        quantity: r.quantity || 0,
+                        discountPercent: r.discount || 0,
+                        gstPercent: r.gst || 0,
+                    })),
+                    {
+                        transportation: Number(first.transportationCharges) || 0,
+                        freight: Number(first.freightCharges) || 0,
+                    }
                 );
+                setPoFreightCharges(parseFloat((extraCharges + extraGst).toFixed(2)));
             })
             .catch(() => {});
         return () => { cancelled = true; };

@@ -27,7 +27,7 @@ interface PendingIndentsData {
     amount: number;
     totalPoAmount: number;
     transportationCharges?: number;
-    threadCharges?: number;
+    freightCharges?: number;
     // preparedBy: string;
     // approvedBy: string;
     pdf: string;
@@ -203,7 +203,7 @@ export default () => {
             id: 'freightCharges',
             header: 'Freight Charges',
             cell: ({ row }) => {
-                const t = (Number(row.original.transportationCharges) || 0) + (Number(row.original.threadCharges) || 0);
+                const t = (Number(row.original.transportationCharges) || 0) + (Number(row.original.freightCharges) || 0);
                 return <>&#8377;{t.toLocaleString()}</>;
             },
         },

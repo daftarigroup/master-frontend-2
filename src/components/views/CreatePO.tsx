@@ -14,10 +14,8 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import {
-    calculateGrandTotal,
-    calculateSubtotal,
+    calculatePoTotals,
     calculateTotal,
-    calculateTotalGst,
     cn,
     formatDate,
     formatDateTime,
@@ -276,7 +274,7 @@ const schema = z.object({
     ),
     terms: z.array(z.string()).optional(),
     transportationCharges: z.coerce.number().min(0).optional(),
-    threadCharges: z.coerce.number().min(0).optional(),
+    freightCharges: z.coerce.number().min(0).optional(),
     deliveryDate: z.coerce.date(),
     deliveryDays: z.coerce.number().optional(),
     deliveryType: z.enum(['for', 'exfactory']).optional(),
@@ -474,6 +472,24 @@ const CreatePO = () => {
     const vendor = form.watch('supplierName');
     const poDate = form.watch('poDate');
     const poNumber = form.watch('poNumber');
+    const watchedTransportation = form.watch('transportationCharges');
+    const watchedFreight = form.watch('freightCharges');
+    const poTotals = useMemo(
+        () =>
+            calculatePoTotals(
+                (indents || []).map((indent) => ({
+                    quantity: indent.quantity || 0,
+                    rate: indent.rate || 0,
+                    discountPercent: indent.discount || 0,
+                    gstPercent: indent.gst || 0,
+                })),
+                {
+                    transportation: Number(watchedTransportation) || 0,
+                    freight: Number(watchedFreight) || 0,
+                }
+            ),
+        [indents, watchedTransportation, watchedFreight]
+    );
 
     const termsArray = useFieldArray({
         control: form.control,
@@ -825,7 +841,7 @@ const CreatePO = () => {
 
                 form.setValue('terms', terms);
                 form.setValue('transportationCharges', firstPoItem.transportationCharges || 0);
-                form.setValue('threadCharges', firstPoItem.threadCharges || 0);
+                form.setValue('freightCharges', firstPoItem.freightCharges || 0);
 
                 // Update Commercial Details for Revise Mode
                 const firmName =
@@ -995,12 +1011,15 @@ const CreatePO = () => {
             gstPercent: indent.gst || 0,
         }));
         const transportationCharges = Number(values.transportationCharges) || 0;
-        const threadCharges = Number(values.threadCharges) || 0;
-        const grandTotal = parseFloat(
-            (calculateGrandTotal(mappedItems) + transportationCharges + threadCharges).toFixed(2)
-        );
-        const subtotal = calculateSubtotal(mappedItems);
-        const totalGst = calculateTotalGst(mappedItems);
+        const freightCharges = Number(values.freightCharges) || 0;
+        const {
+            subtotal,
+            totalGst,
+            grandTotal,
+        } = calculatePoTotals(mappedItems, {
+            transportation: transportationCharges,
+            freight: freightCharges,
+        });
 
         const selectedVendor = details?.vendors?.find((v) => v.vendorName === values.supplierName);
         const projectName = currentProjectName;
@@ -1072,7 +1091,7 @@ const CreatePO = () => {
                 };
             }),
             transportationCharges,
-            threadCharges,
+            freightCharges,
             totalAmount: grandTotal,
             terms: parsedTerms,
             logo: await getLogoBase64(),
@@ -1103,12 +1122,15 @@ const CreatePO = () => {
                 gstPercent: indent.gst || 0,
             }));
             const transportationCharges = Number(values.transportationCharges) || 0;
-            const threadCharges = Number(values.threadCharges) || 0;
-            const grandTotal = parseFloat(
-                (calculateGrandTotal(mappedItems) + transportationCharges + threadCharges).toFixed(2)
-            );
-            const subtotal = calculateSubtotal(mappedItems);
-            const totalGst = calculateTotalGst(mappedItems);
+            const freightCharges = Number(values.freightCharges) || 0;
+            const {
+                subtotal,
+                totalGst,
+                grandTotal,
+            } = calculatePoTotals(mappedItems, {
+                transportation: transportationCharges,
+                freight: freightCharges,
+            });
 
             const logoBase64 = await getLogoBase64();
             const normalizeVendorStr = (s: any) =>
@@ -1188,7 +1210,7 @@ const CreatePO = () => {
                     ),
                     totalPoAmount: grandTotal,
                     transportationCharges,
-                    threadCharges,
+                    freightCharges,
                     pdf: '',
                     quotationNumber: v.quotationNumber || '',
                     quotationDate: '',
@@ -1308,7 +1330,7 @@ const CreatePO = () => {
                     };
                 }),
                 transportationCharges,
-                threadCharges,
+                freightCharges,
                 totalAmount: grandTotal,
                 terms: parsedTerms,
                 logo: logoBase64 || '/logo.png',
@@ -2442,33 +2464,13 @@ const CreatePO = () => {
                                     </Table>
                                 </div>
 
-                                {/* Total Calculation */}
+                                {/* Total Calculation: items total + freight, GST on the whole amount */}
                                 <div className="flex justify-stretch sm:justify-end p-2 sm:p-4">
                                     <div className="w-full sm:w-80 rounded-[3px] bg-muted">
                                         <p className="flex px-7 py-2 justify-between">
                                             <span>Total:</span>
                                             <span className="text-end">
-                                                {calculateSubtotal(
-                                                    form.watch('indents').map((indent) => ({
-                                                        quantity: indent.quantity || 0,
-                                                        rate: indent.rate || 0,
-                                                        discountPercent: indent.discount || 0,
-                                                    }))
-                                                )}
-                                            </span>
-                                        </p>
-                                        <hr />
-                                        <p className="flex px-7 py-2 justify-between">
-                                            <span>GST Amount:</span>
-                                            <span className="text-end">
-                                                {calculateTotalGst(
-                                                    form.watch('indents').map((indent) => ({
-                                                        quantity: indent.quantity || 0,
-                                                        rate: indent.rate || 0,
-                                                        discountPercent: indent.discount || 0,
-                                                        gstPercent: indent.gst || 0,
-                                                    }))
-                                                )}
+                                                {poTotals.subtotal.toFixed(2)}
                                             </span>
                                         </p>
                                         <hr />
@@ -2498,10 +2500,10 @@ const CreatePO = () => {
                                                 min={0}
                                                 step="any"
                                                 className="h-8 w-28 text-right bg-white"
-                                                value={form.watch('threadCharges') ?? ''}
+                                                value={form.watch('freightCharges') ?? ''}
                                                 onChange={(e) =>
                                                     form.setValue(
-                                                        'threadCharges',
+                                                        'freightCharges',
                                                         e.target.value === ''
                                                             ? undefined
                                                             : Number(e.target.value)
@@ -2510,21 +2512,26 @@ const CreatePO = () => {
                                             />
                                         </div>
                                         <hr />
+                                        <p className="flex px-7 py-2 justify-between">
+                                            <span>
+                                                GST Amount
+                                                {poTotals.extraCharges > 0 && (
+                                                    <span className="block text-[10px] text-muted-foreground">
+                                                        incl. {poTotals.extraGstPercent}% on freight (
+                                                        {poTotals.extraGst.toFixed(2)})
+                                                    </span>
+                                                )}
+                                                :
+                                            </span>
+                                            <span className="text-end">
+                                                {poTotals.totalGst.toFixed(2)}
+                                            </span>
+                                        </p>
+                                        <hr />
                                         <p className="flex px-7 py-2 justify-between font-bold">
                                             <span>Grand Total:</span>
                                             <span className="text-end">
-                                                {(
-                                                    calculateGrandTotal(
-                                                        form.watch('indents').map((indent) => ({
-                                                            quantity: indent.quantity || 0,
-                                                            rate: indent.rate || 0,
-                                                            discountPercent: indent.discount || 0,
-                                                            gstPercent: indent.gst || 0,
-                                                        }))
-                                                    ) +
-                                                    (Number(form.watch('transportationCharges')) || 0) +
-                                                    (Number(form.watch('threadCharges')) || 0)
-                                                ).toFixed(2)}
+                                                {poTotals.grandTotal.toFixed(2)}
                                             </span>
                                         </p>
                                     </div>

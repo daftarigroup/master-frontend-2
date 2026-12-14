@@ -75,7 +75,7 @@ export interface PoMasterRecord {
     amount: number;
     totalPoAmount: number;
     transportationCharges?: number;
-    threadCharges?: number;
+    freightCharges?: number;
     pdf?: string;
     quotationNumber?: string;
     quotationDate?: string;
@@ -317,7 +317,7 @@ export async function fetchPoMaster(permittedFirms?: string[]) {
             amount: Number(r.amount) || 0,
             totalPoAmount: Number(r.total_po_amount) || 0,
             transportationCharges: Number(r.transportation_charges) || 0,
-            threadCharges: Number(r.thread_charges) || 0,
+            freightCharges: Number(r.freight_charges) || 0,
             pdf: r.pdf || '',
             quotationNumber: r.quotation_number || '',
             quotationDate: r.quotation_date || '',
@@ -409,7 +409,7 @@ export async function fetchPoMasterByPoNumber(poNumber: string): Promise<PoMaste
             amount: Number(r.amount) || 0,
             totalPoAmount: Number(r.total_po_amount) || 0,
             transportationCharges: Number(r.transportation_charges) || 0,
-            threadCharges: Number(r.thread_charges) || 0,
+            freightCharges: Number(r.freight_charges) || 0,
             pdf: r.pdf || '',
             quotationNumber: r.quotation_number || '',
             quotationDate: r.quotation_date || '',
@@ -624,7 +624,7 @@ export async function createPOWithQueue(payload: CreatePOWithQueuePayload): Prom
             amount: String(record.amount || 0),
             total_po_amount: String(record.totalPoAmount || 0),
             transportation_charges: Number(record.transportationCharges) || 0,
-            thread_charges: Number(record.threadCharges) || 0,
+            freight_charges: Number(record.freightCharges) || 0,
             pdf: record.pdf || '',
             quotation_number: record.quotationNumber || '',
             quotation_date: record.quotationDate || '',
@@ -698,7 +698,7 @@ export async function insertPoRecords(poRecords: any[]) {
             amount: String(record.amount || 0),
             total_po_amount: String(record.totalPoAmount || 0),
             transportation_charges: Number(record.transportationCharges) || 0,
-            thread_charges: Number(record.threadCharges) || 0,
+            freight_charges: Number(record.freightCharges) || 0,
             pdf: record.pdf || '',
             quotation_number: record.quotationNumber || '',
             quotation_date: record.quotationDate || '',
