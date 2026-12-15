@@ -53,6 +53,12 @@ import {
 import { createFullkittingEntry } from '@/services/fullkittingService';
 import { fetchPoMasterByPoNumber } from '@/services/poService';
 
+// Round to kill floating-point noise (e.g. 3.0199999999999996, 3.6e-16)
+const fmtQty = (v: unknown) => {
+    const n = Math.round((Number(v) || 0) * 1e4) / 1e4;
+    return Math.abs(n) < 1e-4 ? 0 : n;
+};
+
 interface GetPurchaseData {
     indentNo: string;
     firmNameMatch: string;
@@ -507,12 +513,12 @@ export default function GetPurchase() {
         {
             accessorKey: 'receivedQty',
             header: 'Lifting Qty',
-            cell: ({ getValue }) => <div className="font-semibold text-primary">{(getValue() as number) || 0}</div>,
+            cell: ({ getValue }) => <div className="font-semibold text-primary">{fmtQty(getValue())}</div>,
         },
         {
             accessorKey: 'pendingPoQty',
             header: 'Pending Qty',
-            cell: ({ getValue }) => <div className="font-bold text-orange-600">{(getValue() as number) || 0}</div>,
+            cell: ({ getValue }) => <div className="font-bold text-orange-600">{fmtQty(getValue())}</div>,
         },
         {
             accessorKey: 'expectedDate',
@@ -687,7 +693,7 @@ export default function GetPurchase() {
         {
             accessorKey: 'pendingLiftQty',
             header: 'Pending Qty',
-            cell: ({ getValue }) => <div className="font-medium text-orange-600">{(getValue() as number) || 0}</div>,
+            cell: ({ getValue }) => <div className="font-medium text-orange-600">{fmtQty(getValue())}</div>,
         },
         {
             id: 'amount',
