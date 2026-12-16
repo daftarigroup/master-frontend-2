@@ -179,7 +179,7 @@ const FALLBACK_SUPPLIERS = [
   },
 ];
 
-export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', editPo = null }: { prefill?: { indentId: any; itemId: any } | null; onCreated?: () => void; variant?: 'po' | 'contract' | 'wo'; editPo?: any } = {}) {
+export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', editPo = null }: { prefill?: { indentId: any; itemId: any; itemIds?: any[] } | null; onCreated?: () => void; variant?: 'po' | 'contract' | 'wo'; editPo?: any } = {}) {
   const isContract = variant === 'contract';
   const isWO = variant === 'wo';
   const [mode, setMode] = useState<'create' | 'revise'>('create');
@@ -250,7 +250,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
     try {
       const [posRes, indentsRes, projectsRes] = await Promise.all([
         pmsApi.get('/pos?scope=all'), // all POs: PO numbers must stay unique across projects
-        pmsApi.get(variant === 'wo' ? '/indents' : '/indents?stage=ManagementApproved'),
+        pmsApi.get(variant === 'wo' ? '/indents' : '/indents?po_required=true'),
         pmsApi.get('/projects'),
       ]);
 
@@ -379,7 +379,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
     approvedIndents.forEach((ind: any) => {
       // Only approved items that don't have a PO yet; one supplier entry per approved vendor
       const open = (Array.isArray(ind.items) ? ind.items : []).filter(
-        (it: any) => it.indent_status === 'Approved' && (isWO === (it.indent_type === 'Equipment')) && (!it.approval_status || it.approval_status === 'Approved') && !(it.po_number && String(it.po_number).trim())
+        (it: any) => it.indent_status === 'Approved' && (isWO === (it.indent_type === 'Equipment')) && (it.approval_status === 'Approved' || (!it.approval_status && (isWO || ind.stage === 'ManagementApproved'))) && !(it.po_number && String(it.po_number).trim())
       );
       const byVendor = new Map<string, any[]>();
       open.forEach((it: any) => {
@@ -388,7 +388,8 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
         byVendor.set(vn, [...(byVendor.get(vn) || []), it]);
       });
       byVendor.forEach((vendorItems, vendorName) => {
-        const vendorData = ind.vendors?.find((v: any) => v.vendor_name === vendorName) || ind.selected_vendor || {};
+        const quoteOf = (it: any) => it.vendors?.find((v: any) => v.vendor_name === vendorName) || ind.selected_vendor || {};
+        const vendorData = quoteOf(vendorItems[0]);
         const proj = projects.find((p: any) => String(p.id) === String(ind.project_id)) || {};
         const sub = (proj.sub_contractors || proj.subContractors || [])[0] || {};
         const gst = Number(vendorData.gst_percent || 18);
@@ -416,6 +417,8 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
           },
           items: vendorItems.map((it: any) => {
             const qty = Number(it.quantity || 1);
+            const quote = quoteOf(it);
+            const itemGst = Number(quote.gst_percent || gst);
             const rate = Number(it.approved_rate || ind.approved_rate || vendorData.rate || 0); // approved rate comes from the approval step
             return {
               item_id: it.id,
@@ -426,16 +429,26 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
               quantity: qty,
               uom: it.uom || 'Nos',
               rate,
-              gst_percent: gst,
+              gst_percent: itemGst,
               discount_percent: 0,
-              amount: calculateRowAmount(qty, rate, 0, gst),
-              payment_terms: vendorData.payment_terms || '30 Days Net',
+              amount: calculateRowAmount(qty, rate, 0, itemGst),
+              payment_terms: quote.payment_terms || '30 Days Net',
             };
           }),
           indentObj: ind,
+          projectId: ind.project_id,
         });
       });
     });
+
+    // Combine entries of the same supplier and project into one, so their items go on a single PO
+    const merged = new Map<string, any>();
+    list.forEach((entry) => {
+      const key = `${entry.name}|${entry.projectId}`;
+      const prev = merged.get(key);
+      merged.set(key, prev ? { ...prev, items: [...prev.items, ...entry.items] } : entry);
+    });
+    list.splice(0, list.length, ...merged.values());
 
     // 2. Add fallbacks if empty or to ensure rich supplier selection
     if (!isContract) FALLBACK_SUPPLIERS.forEach((f) => {
@@ -448,11 +461,12 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
   }, [approvedIndents, projects, contractVendors, isContract]);
 
   // Handle supplier change
-  const handleSelectSupplier = (selectedName: string) => {
-    applySupplierEntry(availableSuppliers.find((s) => s.name === selectedName));
+  const supplierKey = (s: any) => `${s.name}|${s.projectId || ''}`;
+  const handleSelectSupplier = (key: string) => {
+    applySupplierEntry(availableSuppliers.find((s) => supplierKey(s) === key));
   };
 
-  const applySupplierEntry = (found: any, onlyItemId?: any) => {
+  const applySupplierEntry = (found: any, onlyItemIds?: any[]) => {
     if (!found) return;
     setSupplierName(found.name);
 
@@ -481,8 +495,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
       setSubContractorEmail(found.subContractor.email || '');
     }
 
-    const matched =
-      onlyItemId != null ? (found.items || []).filter((it: any) => it.item_id === onlyItemId) : [];
+    const matched = onlyItemIds?.length ? (found.items || []).filter((it: any) => onlyItemIds.includes(it.item_id)) : [];
     const sourceItems = matched.length > 0 ? matched : found.items;
 
     if (sourceItems && sourceItems.length > 0) {
@@ -512,9 +525,9 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
   useEffect(() => {
     const st: any = prefill ?? location.state;
     if (prefillDone.current || !st?.indentId || approvedIndents.length === 0) return;
-    const entry = availableSuppliers.find((s) => s.indentObj && s.indentObj.id === st.indentId && (st.itemId == null || (s.items || []).some((it: any) => it.item_id === st.itemId)));
+    const entry = availableSuppliers.find((s) => s.indentObj && (st.itemId == null ? s.indentObj.id === st.indentId : (s.items || []).some((it: any) => it.item_id === st.itemId)));
     prefillDone.current = true;
-    if (entry) applySupplierEntry(entry, st.itemId);
+    if (entry) applySupplierEntry(entry, st.itemIds ?? (st.itemId != null ? [st.itemId] : undefined));
     else toast.info('Selected indent could not be loaded; pick a supplier manually');
   }, [location.state, prefill, approvedIndents, availableSuppliers]);
 
@@ -911,14 +924,15 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
           {/* Row 2: Supplier Name */}
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold text-slate-700">Supplier Name</Label>
-            <Select value={supplierName} onValueChange={handleSelectSupplier}>
+            <Select value={supplierName ? supplierKey({ name: supplierName, projectId: selectedIndent?.project_id }) : ''} onValueChange={handleSelectSupplier}>
               <SelectTrigger className="h-9 bg-white border-slate-200 text-slate-700">
                 <SelectValue placeholder="Select supplier" />
               </SelectTrigger>
               <SelectContent>
                 {availableSuppliers.map((s, idx) => (
-                  <SelectItem key={idx} value={s.name}>
+                  <SelectItem key={idx} value={supplierKey(s)}>
                     {s.name}
+                    {availableSuppliers.filter((o) => o.name === s.name).length > 1 ? ` — ${s.project}` : ''}
                   </SelectItem>
                 ))}
               </SelectContent>

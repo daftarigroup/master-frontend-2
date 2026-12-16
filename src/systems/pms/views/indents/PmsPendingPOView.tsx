@@ -27,13 +27,14 @@ import {
 } from '@/components/ui/table';
 import { cn, formatDate } from '@/lib/utils';
 
-export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelect?: (sel: { indentId: any; itemId: any }) => void; docType?: 'PO' | 'WO' } = {}) {
+export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelect?: (sel: { indentId: any; itemId: any; itemIds?: any[] }) => void; docType?: 'PO' | 'WO' } = {}) {
   const isWO = docType === 'WO';
   const navigate = useNavigate();
   const [dataList, setDataList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [assets, setAssets] = useState<any[]>([]);
+  const [checked, setChecked] = useState<any[]>([]);
 
   const loadAssets = () =>
     pmsApi
@@ -55,8 +56,9 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
 
   const loadData = async () => {
     setLoading(true);
+    setChecked([]);
     try {
-      const res = await pmsApi.get(isWO ? '/indents' : '/indents?status=ManagementApproved&po_required=true');
+      const res = await pmsApi.get(isWO ? '/indents' : '/indents?po_required=true');
       const list = Array.isArray(res) ? res : res?.data || [];
       const flattened: any[] = [];
       list.forEach((ind: any) => {
@@ -65,8 +67,9 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
             if (it.indent_status !== 'Approved') return; // only items approved at Indent Approval move ahead
             if (isWO !== (it.indent_type === 'Equipment')) return; // equipment gets a Work Order, everything else a PO
             if (it.po_number && String(it.po_number).trim() !== '') return;
-            if (it.approval_status && it.approval_status !== 'Approved') return; // rejected / undecided items never get a PO
-            const vendor = it.selected_vendor || ind.selected_vendor || {};
+            if (it.approval_status && it.approval_status !== 'Approved') return; // rejected items never get a PO
+            if (!isWO && !it.approval_status && ind.stage !== 'ManagementApproved') return; // still waiting for approval
+            const vendor = it.vendors?.find((v: any) => v.vendor_name === it.approved_vendor_name) || ind.selected_vendor || {};
             flattened.push({
               ...ind,
               item_id: it.id || idx,
@@ -78,7 +81,7 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
               quantity: it.quantity,
               uom: it.uom,
               expected_date: it.expected_date,
-              vendor_name: vendor.vendor_name || it.approved_vendor_name || ind.approved_vendor_name || '-',
+              vendor_name: it.approved_vendor_name || vendor.vendor_name || ind.approved_vendor_name || '-',
               approved_rate: it.approved_rate || ind.approved_rate || vendor.rate || 0,
               payment_terms: vendor.payment_terms || it.payment_terms || ind.payment_terms || '30 Days Net',
               delivery_days: vendor.delivery_days || it.delivery_days || ind.delivery_days || 7,
@@ -117,6 +120,14 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
     return indNo.includes(q) || proj.includes(q) || prod.includes(q) || vendor.includes(q);
   });
 
+  const groupKey = (r: any) => `${r.vendor_name}|${r.project_id}`;
+  const checkedRows = dataList.filter((r) => checked.includes(r.item_id));
+  const toggle = (row: any) => setChecked((prev) => (prev.includes(row.item_id) ? prev.filter((i) => i !== row.item_id) : [...prev, row.item_id]));
+  const createCombined = () => {
+    const sel = { indentId: checkedRows[0].id, itemId: checkedRows[0].item_id, itemIds: checkedRows.map((r) => r.item_id) };
+    onSelect ? onSelect(sel) : navigate('/pms/indents/create-po', { state: sel });
+  };
+
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
       {/* Main Table Card */}
@@ -132,6 +143,11 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
           </div>
 
           <div className="flex items-center gap-3">
+            {checkedRows.length > 0 && (
+              <Button size="sm" onClick={createCombined} className="h-9 px-3 text-xs">
+                Create one {docType} ({checkedRows.length} items)
+              </Button>
+            )}
             <div className="relative w-64">
               <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
               <Input
@@ -159,6 +175,7 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
             <Table>
               <TableHeader className="bg-slate-50">
                 <TableRow>
+                  <TableHead className="w-10" />
                   <TableHead className="text-xs font-bold text-slate-700">Indent No.</TableHead>
                   <TableHead className="text-xs font-bold text-slate-700">Date</TableHead>
                   <TableHead className="text-xs font-bold text-slate-700">Project</TableHead>
@@ -177,7 +194,7 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={13} className="h-36 text-center text-xs text-slate-500">
+                    <TableCell colSpan={14} className="h-36 text-center text-xs text-slate-500">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <RefreshCw className="w-5 h-5 animate-spin text-blue-600" />
                         Loading pending PO queue...
@@ -186,7 +203,7 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
                   </TableRow>
                 ) : filteredData.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={13} className="h-36 text-center text-xs text-slate-500">
+                    <TableCell colSpan={14} className="h-36 text-center text-xs text-slate-500">
                       <div className="flex flex-col items-center justify-center gap-1">
                         <AlertCircle className="w-6 h-6 text-slate-400" />
                         <span className="font-semibold text-slate-700">{isWO ? 'No pending Work Orders to create' : 'No pending POs to create'}</span>
@@ -213,6 +230,16 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
                         }
                         className="hover:bg-slate-50/70 transition-colors cursor-pointer"
                       >
+                        <TableCell onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            aria-label="Select item"
+                            title="Tick items of the same supplier and project to order them together"
+                            checked={checked.includes(row.item_id)}
+                            disabled={row.vendor_name === '-' || (checkedRows.length > 0 && groupKey(checkedRows[0]) !== groupKey(row))}
+                            onChange={() => toggle(row)}
+                          />
+                        </TableCell>
                         <TableCell className="font-semibold text-xs text-blue-700 whitespace-nowrap">
                           {indentNo}
                         </TableCell>

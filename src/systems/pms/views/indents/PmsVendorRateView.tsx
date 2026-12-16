@@ -110,7 +110,7 @@ export default function PmsVendorRateView() {
   const loadPending = async () => {
     setLoadingPending(true);
     try {
-      const res = await pmsApi.get('/indents?stage=IndentApproved');
+      const res = await pmsApi.get('/indents?stage=IndentApproved,VendorRated');
       const list = Array.isArray(res) ? res : res?.data || [];
       const flattened: any[] = [];
       list.forEach((ind: any) => {
@@ -118,8 +118,10 @@ export default function PmsVendorRateView() {
           ind.items.forEach((it: any, idx: number) => {
             if (it.indent_status !== 'Approved') return; // only items approved at Indent Approval move ahead
             if (it.machine_id && it.indent_type === 'Equipment' && it.approval_status === 'Approved' && it.approved_vendor_name === 'Own Fleet') return; // own-fleet asset: no vendor stages
+            if (it.approval_status || it.vendors?.length) return; // already quoted or decided
             flattened.push({
               ...ind,
+              vendors: [],
               item_id: it.id || idx,
               group_head: it.group_head,
               area_of_use: it.area_of_use,
@@ -156,6 +158,7 @@ export default function PmsVendorRateView() {
           ind.items.forEach((it: any, idx: number) => {
             if (it.indent_status !== 'Approved') return; // only items approved at Indent Approval move ahead
             if (it.machine_id && it.indent_type === 'Equipment' && it.approval_status === 'Approved' && it.approved_vendor_name === 'Own Fleet') return; // own-fleet asset: no vendor stages
+            if (!it.vendors?.length) return;
             flattened.push({
               ...ind,
               item_id: it.id || idx,

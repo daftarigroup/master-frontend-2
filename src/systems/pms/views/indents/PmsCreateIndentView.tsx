@@ -72,6 +72,16 @@ interface EquipmentRow {
   indent_type: 'Equipment';
 }
 
+interface SubContractRow {
+  work_name: string;
+  workers: number | string;
+  quantity: number | string;
+  expected_requirement_date: string;
+  attachment_file?: string | null;
+  attachment_name?: string;
+  specifications: string;
+}
+
 interface ProjectOption {
   id: string | number;
   project_name: string;
@@ -122,6 +132,22 @@ export default function PmsCreateIndentView() {
       indent_type: 'Product',
     },
   ]);
+
+  // Sub Contractor Items
+  const [subContracts, setSubContracts] = useState<SubContractRow[]>([]);
+  const addSubContract = () =>
+    setSubContracts((prev) => [...prev, { work_name: '', workers: '', quantity: '', expected_requirement_date: getTodayString(), attachment_file: null, attachment_name: '', specifications: '' }]);
+  const changeSubContract = (index: number, patch: Partial<SubContractRow>) =>
+    setSubContracts((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  const uploadSubContractFile = (index: number, file: File | null) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      changeSubContract(index, { attachment_file: reader.result as string, attachment_name: file.name });
+      toast.success(`Attached "${file.name}"`);
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Equipment Items
   const [equipments, setEquipments] = useState<EquipmentRow[]>([]);
@@ -438,6 +464,7 @@ export default function PmsCreateIndentView() {
       },
     ]);
     setEquipments([]);
+    setSubContracts([]);
   };
 
   // Open Full-Page Form
@@ -538,14 +565,19 @@ export default function PmsCreateIndentView() {
       return;
     }
 
-    if (products.length === 0 && equipments.length === 0) {
-      toast.error('At least one product item or equipment is required');
+    // An untouched product row is ignored, so an equipment-only indent can be raised
+    const isBlank = (p: ProductRow) => !p.product_name.trim() && !p.quantity && !p.attachment_file && !p.specifications.trim();
+    const filledProducts = products.filter((p) => !isBlank(p));
+
+    if (filledProducts.length === 0 && equipments.length === 0 && subContracts.length === 0) {
+      toast.error('At least one product, equipment or sub contractor item is required');
       return;
     }
 
     // Validate Products
     for (let i = 0; i < products.length; i++) {
       const p = products[i];
+      if (isBlank(p)) continue;
       if (!p.product_name.trim()) {
         toast.error(`Item #${i + 1}: Product name is required`);
         return;
@@ -556,6 +588,15 @@ export default function PmsCreateIndentView() {
       }
       if (!p.expected_requirement_date) {
         toast.error(`Item #${i + 1}: Expected requirement date is required`);
+        return;
+      }
+    }
+
+    for (let i = 0; i < subContracts.length; i++) {
+      const sc = subContracts[i];
+      const missing = !sc.work_name.trim() ? 'Work name' : !(Number(sc.workers) > 0) ? 'Number of workers' : !(Number(sc.quantity) > 0) ? 'Valid quantity' : !sc.expected_requirement_date ? 'Required date' : '';
+      if (missing) {
+        toast.error(`Sub Contractor #${i + 1}: ${missing} is required`);
         return;
       }
     }
@@ -572,8 +613,8 @@ export default function PmsCreateIndentView() {
         return;
       }
       if (eq.type === 'Rent') {
-        if (!eq.expected_time.trim()) {
-          toast.error(`Equipment #${i + 1}: Expected time is required for rented equipment`);
+        if (!(Number(eq.expected_time) > 0)) {
+          toast.error(`Equipment #${i + 1}: Expected days are required for rented equipment`);
           return;
         }
       }
@@ -587,7 +628,7 @@ export default function PmsCreateIndentView() {
       indenter_name: indenterName,
       priority: priority,
       indent_date: indentDate || getTodayString(),
-      products: products.map((p) => ({
+      products: filledProducts.map((p) => ({
         group_head: p.group_head || '',
         product_name: p.product_name,
         quantity: Number(p.quantity),
@@ -599,6 +640,14 @@ export default function PmsCreateIndentView() {
         attachment_url: p.attachment_file || null,
         indent_type: 'Product',
       })),
+      subcontractors: subContracts.map((sc) => ({
+        work_name: sc.work_name.trim(),
+        workers: Number(sc.workers),
+        quantity: Number(sc.quantity),
+        expected_requirement_date: sc.expected_requirement_date,
+        specifications: sc.specifications || '',
+        attachment_url: sc.attachment_file || null,
+      })),
       equipments: equipments.map((eq) => ({
         group_head: eq.group_head || '',
         area_of_use: eq.area_of_use || '',
@@ -606,7 +655,7 @@ export default function PmsCreateIndentView() {
         type: eq.type,
         machine_id: eq.type === 'Owned' && eq.machine_id ? eq.machine_id : undefined,
         quantity: Number(eq.quantity),
-        expected_time: eq.type === 'Rent' ? eq.expected_time : '',
+        expected_time: eq.type === 'Rent' ? `${Number(eq.expected_time)} Days` : '',
         day_charge: eq.type === 'Rent' ? Number(eq.day_charge) : 0,
         indent_type: 'Equipment',
       })),
@@ -1017,13 +1066,19 @@ export default function PmsCreateIndentView() {
                               <Label className="text-[11px] font-semibold text-amber-900 uppercase tracking-wide">
                                 Expected Time <span className="text-red-500">*</span>
                               </Label>
-                              <Input
-                                value={eq.expected_time}
-                                onChange={(e) => handleEquipmentChange(idx, 'expected_time', e.target.value)}
-                                placeholder="e.g. 15 Days, 1 Month, 8 Hours"
-                                className="bg-white h-9 text-xs border-amber-300 rounded-lg font-medium"
-                                required
-                              />
+                              <div className="flex items-center gap-2">
+                                <Input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  value={eq.expected_time}
+                                  onChange={(e) => handleEquipmentChange(idx, 'expected_time', e.target.value)}
+                                  placeholder="e.g. 15"
+                                  className="bg-white h-9 text-xs border-amber-300 rounded-lg font-medium"
+                                  required
+                                />
+                                <span className="text-xs font-semibold text-amber-900">Days</span>
+                              </div>
                             </div>
                           </>
                         )}
@@ -1031,6 +1086,60 @@ export default function PmsCreateIndentView() {
                     </div>
                   ))
                 )}
+              </CardContent>
+            </Card>
+
+            {/* SECTION: SUB CONTRACTOR */}
+            <Card className="border border-violet-200/90 shadow-sm rounded-2xl bg-white overflow-hidden">
+              <CardHeader className="border-b border-violet-100 py-4 px-6 flex flex-row items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-violet-800 bg-violet-50 px-3 py-1.5 rounded-lg border border-violet-200">
+                  Sub Contractor Section ({subContracts.length})
+                </span>
+              </CardHeader>
+              <CardContent className="p-4 sm:p-6 space-y-4">
+                <div className="rounded-[3px] overflow-x-auto border border-slate-200">
+                  <Table className="min-w-[900px]">
+                    <TableHeader className="bg-[#f1f5f9]">
+                      <TableRow>
+                        {['S/N', 'Work Name *', 'No. of Workers *', 'Qty *', 'Required Date *', 'Attachment', 'Specifications / Remarks', ''].map((h) => (
+                          <TableHead key={h} className="text-xs font-semibold">{h}</TableHead>
+                        ))}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {subContracts.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={8} className="text-center py-8 text-xs text-slate-400 italic">
+                            No sub contractor work added. Click "+ Add Sub Contractor" to request it.
+                          </TableCell>
+                        </TableRow>
+                      ) : subContracts.map((sc, idx) => (
+                        <TableRow key={idx}>
+                          <TableCell className="text-xs">{idx + 1}</TableCell>
+                          <TableCell><Input className="h-8 min-w-[220px] text-xs" value={sc.work_name} onChange={(e) => changeSubContract(idx, { work_name: e.target.value })} placeholder="Work name" /></TableCell>
+                          <TableCell><Input type="number" step="1" min="1" className="h-8 w-24 text-xs" value={sc.workers} onChange={(e) => changeSubContract(idx, { workers: e.target.value })} placeholder="0" /></TableCell>
+                          <TableCell><Input type="number" step="any" min="0" className="h-8 w-20 text-xs" value={sc.quantity} onChange={(e) => changeSubContract(idx, { quantity: e.target.value })} placeholder="0" /></TableCell>
+                          <TableCell><Input type="date" min={getTodayString()} className="h-8 w-36 text-xs" value={sc.expected_requirement_date} onChange={(e) => changeSubContract(idx, { expected_requirement_date: e.target.value })} /></TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              <Input type="file" className="h-8 w-40 text-xs file:text-[11px]" onChange={(e) => uploadSubContractFile(idx, e.target.files?.[0] || null)} />
+                              {sc.attachment_name && <Badge variant="secondary" className="text-[10px] truncate max-w-[90px]">{sc.attachment_name}</Badge>}
+                            </div>
+                          </TableCell>
+                          <TableCell><Input className="h-8 min-w-[160px] text-xs" value={sc.specifications} onChange={(e) => changeSubContract(idx, { specifications: e.target.value })} placeholder="Specifications / Remarks" /></TableCell>
+                          <TableCell>
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setSubContracts((prev) => prev.filter((_, i) => i !== idx))}>
+                              <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={addSubContract}>
+                  <Plus className="w-4 h-4 mr-1" /> Add Sub Contractor
+                </Button>
               </CardContent>
             </Card>
 

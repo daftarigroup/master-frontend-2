@@ -21,7 +21,7 @@ const flatten = (list: any[], onlyDecided: boolean | null = null) => {
   list.forEach((ind: any) => {
     if (Array.isArray(ind.items) && ind.items.length > 0) {
       ind.items.forEach((it: any, idx: number) => {
-        if (onlyDecided === false && it.approval_status) return; // pending list: items without a decision
+        if (onlyDecided === false && (it.approval_status || !it.vendors?.length)) return; // pending list: items without a decision
         if (onlyDecided === true && !it.approval_status) return; // history: items with a decision
         out.push({
           ...ind,
@@ -86,7 +86,7 @@ export default function PmsApprovalView() {
       setLoading(false);
     }
   };
-  const loadPending = () => load('/indents?status=VendorRated', setPendingList, setLoadingPending, false);
+  const loadPending = () => load('/indents?status=IndentApproved,VendorRated', setPendingList, setLoadingPending, false);
   const loadHistory = () => load('/indents?reviewed=management', setHistoryList, setLoadingHistory, true);
 
   useEffect(() => {

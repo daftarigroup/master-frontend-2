@@ -9,10 +9,10 @@ import PmsPOHistoryView from './PmsPOHistoryView';
 
 export default function PmsPurchaseOrdersView() {
   const [tab, setTab] = useState<'pending' | 'create' | 'pending-wo' | 'create-wo' | 'history'>('pending');
-  const [prefill, setPrefill] = useState<{ indentId: any; itemId: any } | null>(null);
+  const [prefill, setPrefill] = useState<{ indentId: any; itemId: any; itemIds?: any[] } | null>(null);
   const [createKey, setCreateKey] = useState(0);
 
-  const openCreate = (sel: { indentId: any; itemId: any } | null, kind: 'create' | 'create-wo' = 'create') => {
+  const openCreate = (sel: { indentId: any; itemId: any; itemIds?: any[] } | null, kind: 'create' | 'create-wo' = 'create') => {
     setPrefill(sel);
     setCreateKey((k) => k + 1); // fresh form for every selection
     setTab(kind);
