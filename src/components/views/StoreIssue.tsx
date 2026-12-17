@@ -467,19 +467,9 @@ export default () => {
             }
         });
 
-        // 2. From historical sheetIssues for this project
-        (sheetIssues || []).forEach((is: any) => {
-            const isFirmName = is.projectName || is.firm_name || is.firmNameMatch;
-            const isFirmId = is.firm_id || is.firmId;
-            if (matchesProject(isFirmName, isFirmId)) {
-                const cName = (is.constructorName || is.constructor_name || '').trim();
-                if (cName && cName !== 'N/A' && cName !== '-') {
-                    contractorSet.add(cName);
-                }
-            }
-        });
+        // Only the Contractor master feeds this list. Old issue rows hold free-typed person names, which are not contractors.
 
-        // 3. Fallback: If no project-specific contractor found, include unassigned contractors from registry
+        // 2. Fallback: If no project-specific contractor found, include unassigned contractors from registry
         if (contractorSet.size === 0) {
             (options?.contractors || []).forEach((c: any) => {
                 const name = (c.contractorName || c.contractor_name || '').trim();
@@ -491,7 +481,7 @@ export default () => {
         }
 
         return Array.from(contractorSet).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-    }, [selectedProjectName, selectedFirmId, options?.contractors, sheetIssues]);
+    }, [selectedProjectName, selectedFirmId, options?.contractors]);
 
     const cascadedSiteLocations = useMemo(() => {
         if (!selectedProjectName) {
