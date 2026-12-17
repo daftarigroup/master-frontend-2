@@ -311,7 +311,11 @@ export function getPORate(
     if (products && products.length > 0) {
       const match = products.find((p: any) => {
         const prod = String(p.product || p.productName || p.description || p.internalCode || '').toLowerCase();
+        const unitStr = String(p.unit || p.uom || '').toLowerCase();
+        const isNosUnit = /^(nos?|no\.?|nos\.?|each|set)$/.test(unitStr.trim());
         if (itemType === 'pipe' && diaNum > 0 && diaRegex) {
+          // Rate-card POs list valves (Nos) with the same dia numbers: never take those for pipes
+          if (isNosUnit || prod.includes('valve')) return false;
           return diaRegex.test(prod) || prod.includes(String(diaNum));
         }
         if (itemType === 'excavation') {
@@ -324,6 +328,7 @@ export function getPORate(
           return prod.includes('backfill') || prod.includes('filling');
         }
         if (itemType === 'valve') {
+          if (diaNum > 0 && diaRegex && diaRegex.test(prod) && isNosUnit) return true;
           return prod.includes('valve') || prod.includes('vlv');
         }
         return false;
@@ -341,11 +346,13 @@ export function getPORate(
     }
   }
 
-  // 2. Not on the PO: leave the rate blank (0) so the user enters it manually
+  // 2. Not on the PO: leave the rate blank (0) so the user enters it manually.
+  // Sub-contractor PO rate card: excavation, murum bedding and backfilling are part of the pipe laying rate.
   const scheduleB = getScheduleBRate(itemType, diaOrKey, projectNo);
+  const includedInPipe = itemType === 'excavation' || itemType === 'murum' || itemType === 'sand' || itemType === 'backfill';
   return {
     rate: 0,
-    source: poNum ? `PO #${poNum} (not on PO)` : 'No PO linked',
+    source: !poNum ? 'No PO linked' : includedInPipe ? `PO #${poNum} (included in pipe rate)` : `PO #${poNum} (not on PO)`,
     unit: scheduleB.unit,
     code: scheduleB.code ? `PO-${scheduleB.code}` : undefined,
     poNumber: poNum || undefined

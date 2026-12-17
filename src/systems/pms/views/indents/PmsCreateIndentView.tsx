@@ -73,8 +73,9 @@ interface EquipmentRow {
 }
 
 interface SubContractRow {
+  item_key: string;
   work_name: string;
-  workers: number | string;
+  uom: string;
   quantity: number | string;
   expected_requirement_date: string;
   attachment_file?: string | null;
@@ -117,26 +118,12 @@ export default function PmsCreateIndentView() {
   const [priority, setPriority] = useState<'Non-Critical' | 'Critical'>('Non-Critical');
 
   // Product Items
-  const [products, setProducts] = useState<ProductRow[]>([
-    {
-      group_head: '',
-      area_of_use: '',
-      product_name: '',
-      quantity: '',
-      current_stock_qty: 0,
-      uom: 'Nos',
-      expected_requirement_date: getTodayString(),
-      attachment_file: null,
-      attachment_name: '',
-      specifications: '',
-      indent_type: 'Product',
-    },
-  ]);
+  const [products, setProducts] = useState<ProductRow[]>([]);
 
   // Sub Contractor Items
   const [subContracts, setSubContracts] = useState<SubContractRow[]>([]);
   const addSubContract = () =>
-    setSubContracts((prev) => [...prev, { work_name: '', workers: '', quantity: '', expected_requirement_date: getTodayString(), attachment_file: null, attachment_name: '', specifications: '' }]);
+    setSubContracts((prev) => [...prev, { item_key: '', work_name: '', uom: '', quantity: '', expected_requirement_date: getTodayString(), attachment_file: null, attachment_name: '', specifications: '' }]);
   const changeSubContract = (index: number, patch: Partial<SubContractRow>) =>
     setSubContracts((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
   const uploadSubContractFile = (index: number, file: File | null) => {
@@ -448,21 +435,7 @@ export default function PmsCreateIndentView() {
     setProjectSearch('');
     setIndenterName(user?.username || '');
     setPriority('Non-Critical');
-    setProducts([
-      {
-        group_head: '',
-        area_of_use: '',
-        product_name: '',
-        quantity: '',
-        current_stock_qty: 0,
-        uom: 'Nos',
-        expected_requirement_date: getTodayString(),
-        attachment_file: null,
-        attachment_name: '',
-        specifications: '',
-        indent_type: 'Product',
-      },
-    ]);
+    setProducts([]);
     setEquipments([]);
     setSubContracts([]);
   };
@@ -594,7 +567,7 @@ export default function PmsCreateIndentView() {
 
     for (let i = 0; i < subContracts.length; i++) {
       const sc = subContracts[i];
-      const missing = !sc.work_name.trim() ? 'Work name' : !(Number(sc.workers) > 0) ? 'Number of workers' : !(Number(sc.quantity) > 0) ? 'Valid quantity' : !sc.expected_requirement_date ? 'Required date' : '';
+      const missing = !sc.work_name.trim() ? 'Item' : !(Number(sc.quantity) > 0) ? 'Valid quantity' : !sc.expected_requirement_date ? 'Required date' : '';
       if (missing) {
         toast.error(`Sub Contractor #${i + 1}: ${missing} is required`);
         return;
@@ -642,7 +615,7 @@ export default function PmsCreateIndentView() {
       })),
       subcontractors: subContracts.map((sc) => ({
         work_name: sc.work_name.trim(),
-        workers: Number(sc.workers),
+        uom: sc.uom || 'Nos',
         quantity: Number(sc.quantity),
         expected_requirement_date: sc.expected_requirement_date,
         specifications: sc.specifications || '',
@@ -844,74 +817,6 @@ export default function PmsCreateIndentView() {
               </CardContent>
             </Card>
 
-            {/* SECTION 2: PRODUCT ITEMS */}
-            <Card className="border border-slate-200/90 shadow-sm rounded-2xl bg-white overflow-hidden">
-              <CardHeader className="bg-gradient-to-r from-slate-50 to-white border-b border-slate-100 py-4 px-6 flex flex-row items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-200">
-                    <Package className="w-3.5 h-3.5" /> Product Items ({products.length})
-                  </span>
-                </div>
-              </CardHeader>
-
-              <CardContent className="p-4 sm:p-6 space-y-4">
-                <div className="rounded-[3px] overflow-x-auto border border-slate-200">
-                  <Table className="min-w-[1000px]">
-                    <TableHeader className="bg-[#f1f5f9]">
-                      <TableRow>
-                        {['S/N', 'Product Name *', 'Group Head', 'Qty *', 'Unit', 'Required Date *', 'Attachment', 'Specifications / Remarks', ''].map((h) => (
-                          <TableHead key={h} className="text-xs font-semibold">{h}</TableHead>
-                        ))}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {products.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={9} className="text-center py-8 text-xs text-slate-400 italic">
-                            No product items added. Click "+ Add Item" to request materials.
-                          </TableCell>
-                        </TableRow>
-                      ) : products.map((item, idx) => {
-                        const sel = storeItems.find((i) => i.name === item.product_name && i.groupHead === item.group_head);
-                        return (
-                          <TableRow key={idx}>
-                            <TableCell className="text-xs">{idx + 1}</TableCell>
-                            <TableCell className="min-w-[230px]">
-                              <ComboBox
-                                options={storeItems.map((i) => ({ label: i.groupHead ? `${i.name} (${i.groupHead})` : i.name, value: i.key }))}
-                                value={sel?.key ? [sel.key] : []}
-                                onChange={(v) => v[0] && handleSelectStoreItem(idx, v[0])}
-                                placeholder="Select Product from Store"
-                              />
-                            </TableCell>
-                            <TableCell><Input className="h-8 w-32 text-xs bg-slate-100" readOnly value={item.group_head} placeholder="Auto" /></TableCell>
-                            <TableCell><Input type="number" step="any" min="0" className="h-8 w-20 text-xs" value={item.quantity} onChange={(e) => handleProductChange(idx, 'quantity', e.target.value)} placeholder="0" /></TableCell>
-                            <TableCell><Input className="h-8 w-20 text-xs bg-slate-100" readOnly value={item.uom} /></TableCell>
-                            <TableCell><Input type="date" min={getTodayString()} className="h-8 w-36 text-xs" value={item.expected_requirement_date} onChange={(e) => handleProductChange(idx, 'expected_requirement_date', e.target.value)} /></TableCell>
-                            <TableCell>
-                              <div className="flex items-center gap-1">
-                                <Input type="file" className="h-8 w-40 text-xs file:text-[11px]" onChange={(e) => handleProductFileUpload(idx, e.target.files?.[0] || null)} />
-                                {item.attachment_name && <Badge variant="secondary" className="text-[10px] truncate max-w-[90px]">{item.attachment_name}</Badge>}
-                              </div>
-                            </TableCell>
-                            <TableCell><Input className="h-8 min-w-[160px] text-xs" value={item.specifications} onChange={(e) => handleProductChange(idx, 'specifications', e.target.value)} placeholder="Specifications / Remarks" /></TableCell>
-                            <TableCell>
-                              <Button type="button" variant="ghost" size="sm" onClick={() => handleRemoveProduct(idx)}>
-                                <Trash2 className="w-3.5 h-3.5 text-red-500" />
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-                <Button type="button" variant="outline" size="sm" onClick={handleAddProduct}>
-                  <Plus className="w-4 h-4 mr-1" /> Add Item
-                </Button>
-              </CardContent>
-            </Card>
-
             {/* SECTION 3: EQUIPMENT SECTION */}
             <Card className="border border-amber-200/90 shadow-sm rounded-2xl bg-white overflow-hidden">
               <CardHeader className="bg-gradient-to-r from-amber-50/50 to-white border-b border-amber-100 py-4 px-6 flex flex-row items-center justify-between">
@@ -1101,7 +1006,7 @@ export default function PmsCreateIndentView() {
                   <Table className="min-w-[900px]">
                     <TableHeader className="bg-[#f1f5f9]">
                       <TableRow>
-                        {['S/N', 'Work Name *', 'No. of Workers *', 'Qty *', 'Required Date *', 'Attachment', 'Specifications / Remarks', ''].map((h) => (
+                        {['S/N', 'Item *', 'Qty *', 'Unit', 'Required Date *', 'Attachment', 'Specifications / Remarks', ''].map((h) => (
                           <TableHead key={h} className="text-xs font-semibold">{h}</TableHead>
                         ))}
                       </TableRow>
@@ -1116,9 +1021,19 @@ export default function PmsCreateIndentView() {
                       ) : subContracts.map((sc, idx) => (
                         <TableRow key={idx}>
                           <TableCell className="text-xs">{idx + 1}</TableCell>
-                          <TableCell><Input className="h-8 min-w-[220px] text-xs" value={sc.work_name} onChange={(e) => changeSubContract(idx, { work_name: e.target.value })} placeholder="Work name" /></TableCell>
-                          <TableCell><Input type="number" step="1" min="1" className="h-8 w-24 text-xs" value={sc.workers} onChange={(e) => changeSubContract(idx, { workers: e.target.value })} placeholder="0" /></TableCell>
-                          <TableCell><Input type="number" step="any" min="0" className="h-8 w-20 text-xs" value={sc.quantity} onChange={(e) => changeSubContract(idx, { quantity: e.target.value })} placeholder="0" /></TableCell>
+                          <TableCell className="min-w-[260px]">
+                            <ComboBox
+                              options={storeItems.map((i) => ({ label: i.groupHead ? `${i.name} (${i.groupHead})` : i.name, value: i.key }))}
+                              value={sc.item_key ? [sc.item_key] : []}
+                              onChange={(v) => {
+                                const it = storeItems.find((x) => x.key === v[0]);
+                                if (it) changeSubContract(idx, { item_key: it.key, work_name: it.name, uom: it.uom });
+                              }}
+                              placeholder="Select Item from Master"
+                            />
+                          </TableCell>
+                          <TableCell><Input type="number" step="any" min="0" className="h-8 w-24 text-xs" value={sc.quantity} onChange={(e) => changeSubContract(idx, { quantity: e.target.value })} placeholder="0" /></TableCell>
+                          <TableCell><Input className="h-8 w-16 text-xs bg-slate-100" readOnly value={sc.uom} placeholder="Auto" /></TableCell>
                           <TableCell><Input type="date" min={getTodayString()} className="h-8 w-36 text-xs" value={sc.expected_requirement_date} onChange={(e) => changeSubContract(idx, { expected_requirement_date: e.target.value })} /></TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1">

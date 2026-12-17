@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { openRaBillVoucher } from '@/systems/pms/utils/raBillVoucher';
@@ -23,7 +23,7 @@ import { getRMBills, updateRMBill, getProjectOrMinor, syncBackendPOsToLocal } fr
 import { computeBillFromExecutionEntries } from '@/systems/pms/utils/dynamicBillCalculator';
 import { pmsApi } from '@/systems/pms/services/pmsApi';
 import { setContractCache, getCachedContracts } from '@/systems/pms/utils/contractCache';
-import { getAvailablePOsForProject, resolvePoNumberForProject } from '@/systems/pms/utils/table1RateMaster';
+import { getAvailablePOsForProject, resolvePoNumberForProject, getPORate } from '@/systems/pms/utils/table1RateMaster';
 
 interface Props {
   mode?: 'DEPARTMENT' | 'SUBCONTRACTOR';
@@ -125,6 +125,24 @@ export default function BillCalculationPage({ mode }: Props) {
       overrideRates
     });
   }, [bill, isSubContractor, selectedPoNumber, subContractorName, overrideRates, poSyncTick]);
+
+  // Sub-contractor: if the linked PO has no rate for this bill's pipe sizes, switch to the PO that does
+  const poTouched = useRef(false);
+  useEffect(() => {
+    if (!isSubContractor || !bill || !calculation || poTouched.current) return;
+    const dias = Object.keys(calculation.pipeDiaBreakdown || {}).map(Number);
+    if (!dias.length) return;
+    const score = (po: string) =>
+      dias.filter((d) => getPORate('pipe', d, bill.projectNo, po, subContractorName).rate > 0).length;
+    if (selectedPoNumber && score(selectedPoNumber) > 0) return;
+    let best = '';
+    let bestScore = 0;
+    for (const p of availablePOs) {
+      const sc = score(p.poNumber);
+      if (sc > bestScore) { best = p.poNumber; bestScore = sc; }
+    }
+    if (best && best !== selectedPoNumber) setSelectedPoNumber(best);
+  }, [isSubContractor, bill, calculation, availablePOs, selectedPoNumber, subContractorName]);
 
   if (!bill) {
     return (
@@ -292,7 +310,7 @@ export default function BillCalculationPage({ mode }: Props) {
                 <input
                   type="text"
                   value={selectedPoNumber}
-                  onChange={e => setSelectedPoNumber(e.target.value)}
+                  onChange={e => { poTouched.current = true; setSelectedPoNumber(e.target.value); }}
                   placeholder="Enter or select PO #"
                   list="po-options"
                   className="w-full px-3 py-2 border border-purple-300 rounded-lg focus:ring-2 focus:ring-purple-500 font-mono font-bold bg-purple-50/30 text-purple-950"
