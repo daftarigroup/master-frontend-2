@@ -331,6 +331,17 @@ export function computeBillFromExecutionEntries(
     });
   }
 
+  // Sub-contractor bills do not show excavation, murum bedding and backfilling (pipes, valves etc. stay)
+  if (isPO) {
+    for (let i = lineItems.length - 1; i >= 0; i--) {
+      const it = lineItems[i];
+      if (!['excavation', 'murum', 'backfill'].includes(it.id)) continue;
+      totalAmount -= it.amount;
+      deptEquivalentGross -= it.deptAmount ?? 0;
+      lineItems.splice(i, 1);
+    }
+  }
+
   const finalTotal = parseFloat(totalAmount.toFixed(2));
   const contractorMargin = parseFloat((deptEquivalentGross - finalTotal).toFixed(2));
   const contractorMarginPct =
