@@ -20,6 +20,8 @@ type ComboboxProps = {
   value: string[];
   onChange: (val: string[]) => void;
   placeholder?: string;
+  labelClassName?: string;
+  popoverClassName?: string;
 };
 
 export function ComboBox({
@@ -28,6 +30,8 @@ export function ComboBox({
   value,
   onChange,
   placeholder = "Select option(s)",
+  labelClassName = "max-w-[150px]",
+  popoverClassName = "w-[200px]",
 }: ComboboxProps) {
   const [open, setOpen] = useState(false);
 
@@ -62,11 +66,11 @@ export function ComboBox({
             value.length > 0 ? "text-foreground" : "text-muted-foreground"
           )}
         >
-          <span className="truncate max-w-[150px]">{displayLabel()}</span>
+          <span className={cn("truncate", labelClassName)} title={displayLabel()}>{displayLabel()}</span>
           <ChevronsUpDown className="ml-2 h-3.5 w-3.5 opacity-40 shrink-0" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[200px] p-0">
+      <PopoverContent className={cn(popoverClassName, "p-0")}>
         <Command>
           <CommandInput placeholder="Search..." />
           <CommandList>

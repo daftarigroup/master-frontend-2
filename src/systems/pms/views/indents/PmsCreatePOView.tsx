@@ -114,6 +114,39 @@ const DEFAULT_TERMS = [
   'Inspection will be conducted on site before acceptance.',
   'Taxes and freight included as per agreed quotation.',
   'Damaged or non-compliant material will be replaced by supplier at no extra cost.',
+  "Scope of Work 1: Lowering and Laying of standard lengths HDPE Pipes and special fitting including air valves, excavation in Earth Soil of all types, sand, gravel, soft murum, soft rock and hard rock, murum bedding, confirming to IS 4984 /14151 / 12786 / 13488 with necessary jointing material like mechanical connector i.e. thread / insert joint/ Quick release coupler joint / compression fitting joint or flanged joint excluding coupler/specials, including transportation and loading / unloading charges, conveyance to the departmental stores & stacking the same Lowering, Laying and Jointing H.D.P.E pipes in proper position including all specials by compression fitting/electrofusion and butt fusion jointing procedure as per relevant IS Code complete with all materials for jointing procedure like Electrofusion machine, Electric heater/butt fusion welding machine with hydraulic jack, top loading clamp etc. and all labours as directed by engineer.",
+  "Scope of Work 2: Defination of contractor - Shri Balaji Engineering and Infrastructure",
+  "Scope of Work 3: Transportation of HDPE pipes from POOJA CONSTRUCTION stock yard to Pipes laying locations is in contractor's scope. Loading & unloading of pipes at site and labour in contractors scope.",
+  "Scope of Work 4: Unloading of pipes received from manufactures at POOJA CONSTRUCTION stock yard in POOJA CONSTRUCTION scope.",
+  "Scope of Work 5: Excavation of required depth and width for laying joiniting of pipes shall be in contractors scope.",
+  "Scope of Work 6: Murum Bedding and compaction as per Engineer in charge instructions.",
+  "Scope of Work 7: Pipes laying and jointing with semi-automatic hydraulic operated butt fusion Machine",
+  "Scope of Work 8: Any specials required as per site L- Bends, T-joints, Valves & lamps to be provide by POOJA CONSTRUCTION and fixing at site in contractor's scope.",
+  "Scope of Work 9: Refilling the trenches with excavated soils and Extra excavated soils will be deposited at given location and also reinstate the farm boudry/Dhura as it was in contractor's scope.",
+  "Scope of Work 10: After Jointing pipes conduct the Hydrotesting as per department requirement and testing of pipe joints.",
+  "Scope of Work 11: Commissioning the pipe line After successful of Hydrotesting in contractor's scope.",
+  "Scope of Work 12: All equipment's, Machineries, Loading & unloading of pipes, Transportation, Testings are in contractor scope.",
+  "Scope of Work 13: After issued All Type of pipes from POOJA CONSTRUCTION stores, Contractor is whole responsible for any thefting, any loss of pipes and short length of pipes after reconcillation.",
+  "Scope of Work 14: Any damages to existing utilities, structures, or pipelines shall be restored at contractor's cost.",
+  "Scope of Work 15: Contractor is responsible for proper alignment, gradient, and protection of laid pipes until final handing over.",
+  "Scope of Work 16: All tools, tackles, machinery, manpower, and consumables in contractor scope.",
+  "Scope of Work 17: Client reserves the right to terminate the contract in case of non-performance or breach of terms.",
+  "Scope of Work 18: Above 560mm dia Pipes laying and jointing work will be on contractors side for that Excavation by excavator, Generater, Hydra and jointing machine will be provided by Pooja construction.",
+  "Scope of Work 19: During Excavation any damage of PVC pipe below ground will be supplied by company.",
+  "Scope of Work 20: While Excavation if hard strata found which is not excavated by JCB/Excavator then breaker will be provided by company.",
+  "Payment Terms 1: 90 % on Excavation, Laying of pipes, jointing of pipes, backfilling, disposal of surplus material after completion of work.",
+  "Payment Terms 2: 5% on successful hydro testing as per Irrigation Department (WRD Maharashtra) satisfaction.",
+  "Payment Terms 3: 5% on successful commissioning of completed minor with all satisfaction of WRD.",
+  "Payment Terms 4: The retention money (security deposit) will be forfeited if you abandon the work midway for any reason.",
+  "Payment Terms 5: Bill payments will be released after reconciliation of materials (pipes and others), with any applicable deductions and weekly reconsilation.",
+  "Payment Terms 6: GST will be paid extra at the Prevailing rates at the time of bills presently it is 18%. The sub-contractor must have a valid Goods and Services Tax Number of Maharashtra and furnish a copy of it.",
+  "Payment Terms 7: Income Tax TDS will be deducted as per the prevailing rates of Govt. of India at the time of actual payments.",
+  "Payment Terms 8: Advance payment for diesel shall be given by Pooja construction.",
+  "Payment Terms 9: Monthly RA bill shall be submitted by contractor",
+  "Third Party Liability 1: You shall be liable for any mishaps and accidents that occur due to the fault of labour/staff supplied by them and you shall indemnify and compensate the contractor for any losses or damages and also liable for any criminal proceedings.",
+  "Third Party Liability 2: If any third party suffers loss or damages due to any act of commission or omission, misfeasance or nonfeasance of any labour/staff supplied by the Sub-Contractor, the Sub-Contractor shall be liable.",
+  "Third Party Liability 3: The responsibility of mishaps happened on sites due to false workability / poor workmanship would be on the sub-contractor and you will have to insure your own men and machinery against damage, accident, injury etc.",
+  "Third Party Liability 4: All the safety measures require at site should be taken by the Sub-contractor, the responsibility of any type of mistake during execution will be on sub-contractor.",
 ];
 
 // Fallback suppliers for demonstration when DB indents are empty
@@ -988,7 +1021,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
         <hr className="border-slate-200" />
 
         {/* ── 5-Card Commercial Details Grid ─────────────────────────────── */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className={`grid grid-cols-1 sm:grid-cols-2 ${isWO ? 'lg:grid-cols-3' : 'lg:grid-cols-5'} gap-3`}>
           {/* Card 1: Project Name */}
           <Card className="p-0 gap-0 shadow-xs rounded-[3px] border border-slate-200">
             <CardHeader className="bg-[#f1f5f9] px-4 py-1.5 border-b border-slate-200">
@@ -1103,6 +1136,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
             </CardContent>
           </Card>
 
+          {!isWO && (<>
           {/* Card 4: Contractor Details */}
           <Card className="p-0 gap-0 shadow-xs rounded-[3px] border border-slate-200">
             <CardHeader className="bg-[#f1f5f9] px-4 py-1.5 border-b border-slate-200">
@@ -1190,6 +1224,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
               </div>
             </CardContent>
           </Card>
+          </>)}
         </div>
 
         <hr className="border-slate-200" />

@@ -53,6 +53,8 @@ export default function PmsTechnicalApprovalView() {
   // Selected Indent for Technical Review
   const [selectedIndent, setSelectedIndent] = useState<any | null>(null);
   const [selectedVendorIndex, setSelectedVendorIndex] = useState<number | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<any[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, any>>({});
   const [technicalRemarks, setTechnicalRemarks] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -78,6 +80,7 @@ export default function PmsTechnicalApprovalView() {
               uom: it.uom,
               expected_date: it.expected_date,
               specifications: it.specifications,
+              indent_type: it.indent_type,
               vendors: it.vendors || ind.vendors || [],
             });
           });
@@ -139,14 +142,40 @@ export default function PmsTechnicalApprovalView() {
     }
   }, [activeTab]);
 
-  const handleOpenReviewModal = (row: any) => {
-    setSelectedIndent(row);
+  // Group line items: one row per indent, Product and Equipment kept separate
+  const groupRows = (rows: any[]) => {
+    const map = new Map<string, any>();
+    rows.forEach((r, i) => {
+      const type = r.indent_type === 'Equipment' ? 'Equipment' : 'Product';
+      const key = `${r.id ?? r.indent_id ?? i}|${type}`;
+      if (!map.has(key)) map.set(key, { ...r, group_key: key, group_type: type, rows: [] });
+      map.get(key).rows.push(r);
+    });
+    return Array.from(map.values());
+  };
+
+  const handleOpenReviewModal = (group: any) => {
+    setSelectedGroup(group.rows);
+    setDrafts({});
+    setSelectedIndent(group.rows[0]);
     setSelectedVendorIndex(0); // Default to first vendor
     setTechnicalRemarks('');
   };
 
+  const handleSwitchItem = (row: any) => {
+    if (!selectedIndent || row.item_id === selectedIndent.item_id) return;
+    const next = { ...drafts, [selectedIndent.item_id]: { vendorIndex: selectedVendorIndex, remarks: technicalRemarks } };
+    setDrafts(next);
+    setSelectedIndent(row);
+    const d = next[row.item_id];
+    setSelectedVendorIndex(d ? d.vendorIndex : 0);
+    setTechnicalRemarks(d ? d.remarks : '');
+  };
+
   const handleCloseModal = () => {
     setSelectedIndent(null);
+    setSelectedGroup([]);
+    setDrafts({});
     setSelectedVendorIndex(null);
     setTechnicalRemarks('');
   };
@@ -155,36 +184,40 @@ export default function PmsTechnicalApprovalView() {
     e.preventDefault();
     if (!selectedIndent) return;
 
-    const vendors = Array.isArray(selectedIndent.vendors) ? selectedIndent.vendors : [];
-    if (vendors.length === 0) {
-      toast.error('No vendor quotations available on this indent');
-      return;
-    }
-    if (selectedVendorIndex === null || !vendors[selectedVendorIndex]) {
-      toast.error('Please select a preferred vendor');
-      return;
-    }
+    const all = { ...drafts, [selectedIndent.item_id]: { vendorIndex: selectedVendorIndex, remarks: technicalRemarks } };
 
-    const chosenVendor = vendors[selectedVendorIndex];
+    for (const row of selectedGroup) {
+      const d = all[row.item_id] || { vendorIndex: 0, remarks: '' };
+      const vendors = Array.isArray(row.vendors) ? row.vendors : [];
+      if (vendors.length === 0 || d.vendorIndex === null || !vendors[d.vendorIndex]) {
+        toast.error(`${row.product_name || 'Item'}: please select a preferred vendor`);
+        setDrafts(all);
+        setSelectedIndent(row);
+        setSelectedVendorIndex(d.vendorIndex ?? null);
+        setTechnicalRemarks(d.remarks || '');
+        return;
+      }
+    }
 
     setSubmitting(true);
     const id = selectedIndent.id || selectedIndent.indent_id;
     try {
-      const res = await pmsApi.patch(`/indents/${id}/technical-approval`, {
-        status: 'TechnicalApproved',
-        item_id: selectedIndent.item_id,
-        selected_vendor: chosenVendor,
-        remarks: technicalRemarks,
-      });
-
-      if (res?.error && !res.success) {
-        toast.error(res.error || 'Failed to submit technical recommendation');
-        return;
+      for (const row of selectedGroup) {
+        const d = all[row.item_id] || { vendorIndex: 0, remarks: '' };
+        const res = await pmsApi.patch(`/indents/${id}/technical-approval`, {
+          status: 'TechnicalApproved',
+          item_id: row.item_id,
+          selected_vendor: row.vendors[d.vendorIndex],
+          remarks: d.remarks,
+        });
+        if (res?.error && !res.success) {
+          toast.error(`${row.product_name || 'Item'}: ${res.error || 'Failed to submit technical recommendation'}`);
+          loadPending();
+          return;
+        }
       }
 
-      toast.success(
-        `Technical approval submitted for Indent ${selectedIndent.indent_number || 'PI'}`
-      );
+      toast.success(`Technical approval submitted for Indent ${selectedIndent.indent_number || 'PI'}`);
       handleCloseModal();
       loadPending();
     } catch (err: any) {
@@ -202,6 +235,8 @@ export default function PmsTechnicalApprovalView() {
     return indNo.includes(q) || proj.includes(q) || prod.includes(q);
   });
 
+  const groupedPending = groupRows(filteredPending);
+
   const filteredHistory = historyList.filter((row) => {
     const q = searchHistory.toLowerCase();
     const indNo = String(row.indent_number || row.indentNo || '').toLowerCase();
@@ -217,7 +252,7 @@ export default function PmsTechnicalApprovalView() {
         <TabsList className="grid w-full grid-cols-2 max-w-md bg-slate-100 p-1 rounded-xl">
           <TabsTrigger value="pending" className="font-semibold rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
             <Clock className="w-4 h-4 mr-2 text-violet-600" />
-            Pending Technical Review ({pendingList.length})
+            Pending Technical Review ({groupRows(pendingList).length})
           </TabsTrigger>
           <TabsTrigger value="history" className="font-semibold rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
             <FileCheck2 className="w-4 h-4 mr-2 text-purple-600" />
@@ -269,10 +304,8 @@ export default function PmsTechnicalApprovalView() {
                       <TableHead className="text-xs font-bold text-slate-700">Indent No.</TableHead>
                       <TableHead className="text-xs font-bold text-slate-700">Date</TableHead>
                       <TableHead className="text-xs font-bold text-slate-700">Project</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700">Product</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700 text-right">Qty</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700">UOM</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700 text-center">Quotes Available</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">Type</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">Items</TableHead>
                       <TableHead className="text-xs font-bold text-slate-700 text-right">Action</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -286,9 +319,9 @@ export default function PmsTechnicalApprovalView() {
                           </div>
                         </TableCell>
                       </TableRow>
-                    ) : filteredPending.length === 0 ? (
+                    ) : groupedPending.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={8} className="h-32 text-center text-xs text-slate-500">
+                        <TableCell colSpan={6} className="h-32 text-center text-xs text-slate-500">
                           <div className="flex flex-col items-center justify-center gap-1">
                             <CheckCircle2 className="w-5 h-5 text-violet-500" />
                             No indents pending technical evaluation.
@@ -296,12 +329,12 @@ export default function PmsTechnicalApprovalView() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredPending.map((row, idx) => {
+                      groupedPending.map((group, idx) => {
+                        const row = group.rows[0];
                         const indentNo = row.indent_number || row.indentNo || `PI-${String(row.id || idx).padStart(4, '0')}`;
-                        const quotesCount = Array.isArray(row.vendors) ? row.vendors.length : 1;
-
+                
                         return (
-                          <TableRow key={`${row.id}-${row.item_id || idx}`} className="hover:bg-slate-50/70 transition-colors">
+                          <TableRow key={group.group_key} onClick={() => handleOpenReviewModal(group)} className="hover:bg-slate-50/70 transition-colors cursor-pointer">
                             <TableCell className="font-semibold text-xs text-violet-700 whitespace-nowrap">
                               {indentNo}
                             </TableCell>
@@ -311,20 +344,18 @@ export default function PmsTechnicalApprovalView() {
                             <TableCell className="text-xs font-medium text-slate-800">
                               {row.project_name || row.projectName || '-'}
                             </TableCell>
-                            <TableCell className="text-xs font-medium text-slate-900 max-w-[200px] truncate" title={row.product_name}>
-                              {row.product_name || '-'}
-                            </TableCell>
-                            <TableCell className="text-xs text-right font-bold text-slate-900">{row.quantity ?? '-'}</TableCell>
-                            <TableCell className="text-xs text-slate-600">{row.uom || '-'}</TableCell>
-                            <TableCell className="text-xs text-center">
-                              <Badge variant="outline" className="text-xs bg-violet-50 text-violet-700 border-violet-200">
-                                {quotesCount} Quotes Logged
+                            <TableCell className="text-xs whitespace-nowrap">
+                              <Badge variant="outline" className={cn('text-[11px]', group.group_type === 'Equipment' ? 'border-orange-300 text-orange-700 bg-orange-50' : 'border-slate-300 text-slate-700 bg-slate-50')}>
+                                {group.group_type}
                               </Badge>
+                            </TableCell>
+                            <TableCell className="text-xs font-medium text-slate-900 max-w-[280px] truncate" title={group.rows.map((r: any) => r.product_name).join(', ')}>
+                              {group.rows.length} item{group.rows.length > 1 ? 's' : ''}: {group.rows.map((r: any) => r.product_name).join(', ')}
                             </TableCell>
                             <TableCell className="text-xs text-right whitespace-nowrap">
                               <Button
                                 size="sm"
-                                onClick={() => handleOpenReviewModal(row)}
+                                onClick={(e) => { e.stopPropagation(); handleOpenReviewModal(group); }}
                                 className="bg-violet-600 hover:bg-violet-700 text-white font-medium text-xs h-8 px-3 shadow-sm gap-1"
                               >
                                 <Scale className="w-3.5 h-3.5" /> Review & Select
@@ -487,6 +518,32 @@ export default function PmsTechnicalApprovalView() {
                   </span>
                 </div>
               </div>
+
+              {selectedGroup.length > 1 && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    Items in this indent ({selectedGroup.length})
+                  </Label>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedGroup.map((r) => {
+                      const active = r.item_id === selectedIndent.item_id;
+                      return (
+                        <button
+                          type="button"
+                          key={r.item_id}
+                          onClick={() => handleSwitchItem(r)}
+                          className={cn(
+                            'px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors',
+                            active ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          )}
+                        >
+                          {r.product_name || 'Item'} · {r.quantity} {r.uom || ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Vendor Comparison Table */}
               <div className="space-y-2">

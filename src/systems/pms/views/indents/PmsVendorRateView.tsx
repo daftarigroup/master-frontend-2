@@ -89,6 +89,10 @@ export default function PmsVendorRateView() {
 
   // Selected Indent for Rates Dialog
   const [selectedIndent, setSelectedIndent] = useState<any | null>(null);
+  // All line items of the indent (same indent no. + same type) opened together
+  const [selectedGroup, setSelectedGroup] = useState<any[]>([]);
+  // Per-item rate drafts, keyed by item_id
+  const [drafts, setDrafts] = useState<Record<string, any>>({});
   const [submitting, setSubmitting] = useState(false);
 
   // Up to 3 vendor quotes
@@ -196,32 +200,67 @@ export default function PmsVendorRateView() {
     }
   }, [activeTab]);
 
-  const handleOpenRateModal = (row: any) => {
-    setSelectedIndent(row);
-    // Initialize with 1 empty quote or existing quotes
+  // Group line items: one row per indent, Product and Equipment kept separate
+  const groupRows = (rows: any[]) => {
+    const map = new Map<string, any>();
+    rows.forEach((r, i) => {
+      const type = r.indent_type === 'Equipment' ? 'Equipment' : 'Product';
+      const key = `${r.id ?? r.indent_id ?? i}|${type}`;
+      if (!map.has(key)) map.set(key, { ...r, group_key: key, group_type: type, rows: [] });
+      map.get(key).rows.push(r);
+    });
+    return Array.from(map.values());
+  };
+
+  const draftFromRow = (row: any) => {
     const existing = row.vendors && row.vendors.length > 0 ? row.vendors : null;
-    if (existing) {
-      setVendors(
-        existing.map((v: any) => ({
-          ...blankVendor(),
-          ...v,
-          rate: Number(v.rate) > 0 ? v.rate : '',
-          gst_percent: String(v.gst_percent ?? '18'),
-          delivery_days: v.delivery_days ?? '',
-          enquiry_date: v.enquiry_date ? String(v.enquiry_date).slice(0, 10) : '',
-        }))
-      );
-    } else {
-      setVendors([blankVendor()]);
-    }
-    setVendorType((row.vendor_type as any) || (existing && existing.length > 1 ? 'Multiple' : 'Regular'));
-    setProductCode(row.product_code || '');
-    setMinMonthlyHours(row.min_monthly_hours ? String(row.min_monthly_hours) : '');
-    setComparisonFile(null);
+    return {
+      vendors: existing
+        ? existing.map((v: any) => ({
+            ...blankVendor(),
+            ...v,
+            rate: Number(v.rate) > 0 ? v.rate : '',
+            gst_percent: String(v.gst_percent ?? '18'),
+            delivery_days: v.delivery_days ?? '',
+            enquiry_date: v.enquiry_date ? String(v.enquiry_date).slice(0, 10) : '',
+          }))
+        : [blankVendor()],
+      vendorType: (row.vendor_type as any) || (existing && existing.length > 1 ? 'Multiple' : 'Regular'),
+      productCode: row.product_code || '',
+      minMonthlyHours: row.min_monthly_hours ? String(row.min_monthly_hours) : '',
+      comparisonFile: null as File | null,
+    };
+  };
+
+  const snapshotDraft = () => ({ vendors, vendorType, productCode, minMonthlyHours, comparisonFile });
+
+  const applyDraft = (d: any) => {
+    setVendors(d.vendors);
+    setVendorType(d.vendorType);
+    setProductCode(d.productCode);
+    setMinMonthlyHours(d.minMonthlyHours);
+    setComparisonFile(d.comparisonFile);
+  };
+
+  const handleOpenRateModal = (group: any) => {
+    setSelectedGroup(group.rows);
+    setDrafts({});
+    setSelectedIndent(group.rows[0]);
+    applyDraft(draftFromRow(group.rows[0]));
+  };
+
+  const handleSwitchItem = (row: any) => {
+    if (!selectedIndent || row.item_id === selectedIndent.item_id) return;
+    const next = { ...drafts, [selectedIndent.item_id]: snapshotDraft() };
+    setDrafts(next);
+    setSelectedIndent(row);
+    applyDraft(next[row.item_id] || draftFromRow(row));
   };
 
   const handleCloseModal = () => {
     setSelectedIndent(null);
+    setSelectedGroup([]);
+    setDrafts({});
   };
 
   const handleAddVendor = () => {
@@ -286,89 +325,91 @@ export default function PmsVendorRateView() {
     toast.success(`Attached "${file.name}" for Vendor #${index + 1}`);
   };
 
+  const validateDraft = (d: any, row: any): string | null => {
+    for (let i = 0; i < d.vendors.length; i++) {
+      const v = d.vendors[i];
+      if (!v.vendor_name.trim()) return `Vendor #${i + 1}: Name is required`;
+      if (!(Number(v.rate) > 0)) return `Vendor #${i + 1}: Rate is required`;
+      if (!v.payment_terms) return `Vendor #${i + 1}: Payment term is required`;
+      if (v.whatsapp && v.whatsapp.length !== 10) return `Vendor #${i + 1}: WhatsApp number must be 10 digits`;
+    }
+    if (d.vendorType === 'Multiple' && d.vendors.length < 2) return 'Multiple vendor type needs at least 2 vendors';
+    if (row.indent_type === 'Equipment' && !(Number(d.minMonthlyHours) > 0))
+      return 'Minimum monthly hours (30 days) is required for equipment';
+    return null;
+  };
+
   const handleSubmitRates = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedIndent) return;
 
-    // Validate vendors
-    for (let i = 0; i < vendors.length; i++) {
-      const v = vendors[i];
-      if (!v.vendor_name.trim()) {
-        toast.error(`Vendor #${i + 1}: Name is required`);
-        return;
-      }
-      if (!(Number(v.rate) > 0)) {
-        toast.error(`Vendor #${i + 1}: Rate is required`);
-        return;
-      }
-      if (!v.payment_terms) {
-        toast.error(`Vendor #${i + 1}: Payment term is required`);
-        return;
-      }
-      if (v.whatsapp && v.whatsapp.length !== 10) {
-        toast.error(`Vendor #${i + 1}: WhatsApp number must be 10 digits`);
-        return;
-      }
-    }
-    if (vendorType === 'Multiple' && vendors.length < 2) {
-      toast.error('Multiple vendor type needs at least 2 vendors');
-      return;
-    }
+    const all = { ...drafts, [selectedIndent.item_id]: snapshotDraft() };
 
-    const isEquipment = selectedIndent.indent_type === 'Equipment';
-    if (isEquipment && !(Number(minMonthlyHours) > 0)) {
-      toast.error('Minimum monthly hours (30 days) is required for equipment');
-      return;
+    // Every item of the indent must have its rate before saving
+    for (const row of selectedGroup) {
+      const d = all[row.item_id] || draftFromRow(row);
+      const err = validateDraft(d, row);
+      if (err) {
+        toast.error(`${row.product_name || 'Item'}: ${err}`);
+        setDrafts(all);
+        setSelectedIndent(row);
+        applyDraft(d);
+        return;
+      }
     }
 
     setSubmitting(true);
     const id = selectedIndent.id || selectedIndent.indent_id;
     try {
-      const quotationUrls = await Promise.all(
-        vendors.map((v) =>
-          v.quotation_file
-            ? uploadFile({ file: v.quotation_file, folderId: 'pms/indents', subFolder: 'vendor-quotations' })
-            : Promise.resolve(null)
-        )
-      );
+      for (const row of selectedGroup) {
+        const d = all[row.item_id] || draftFromRow(row);
+        const isEquipment = row.indent_type === 'Equipment';
 
-      const comparisonUrl = comparisonFile
-        ? await uploadFile({ file: comparisonFile, folderId: 'pms/indents', subFolder: 'comparison-sheets' })
-        : selectedIndent.comparison_sheet_url || null;
+        const quotationUrls = await Promise.all(
+          d.vendors.map((v: any) =>
+            v.quotation_file
+              ? uploadFile({ file: v.quotation_file, folderId: 'pms/indents', subFolder: 'vendor-quotations' })
+              : Promise.resolve(null)
+          )
+        );
 
-      const res = await pmsApi.patch(`/indents/${id}/vendor-rates`, {
-        status: 'VendorRated',
-        item_id: selectedIndent.item_id,
-        vendor_type: vendorType,
-        product_code: productCode,
-        ...(isEquipment ? { min_monthly_hours: Number(minMonthlyHours) } : {}),
-        comparison_sheet_url: comparisonUrl,
-        comparison_sheet_filename: comparisonFile?.name || selectedIndent.comparison_sheet_filename || null,
-        vendors: vendors.map((v, i) => ({
-          vendor_name: v.vendor_name,
-          rate: Number(v.rate),
-          gst_percent: Number(v.gst_percent) || 0,
-          payment_terms: v.payment_terms,
-          delivery_days: Number(v.delivery_days) || 0,
-          quotation_url: quotationUrls[i],
-          quotation_filename: v.quotation_filename,
-          enquiry_no: v.enquiry_no,
-          enquiry_date: v.enquiry_date || null,
-          rate_unit: v.rate_unit,
-          whatsapp: v.whatsapp,
-          email: v.email,
-          make: v.make,
-        })),
-      });
+        const comparisonUrl = d.comparisonFile
+          ? await uploadFile({ file: d.comparisonFile, folderId: 'pms/indents', subFolder: 'comparison-sheets' })
+          : row.comparison_sheet_url || null;
 
-      if (res?.error && !res.success) {
-        toast.error(res.error || 'Failed to save vendor rates');
-        return;
+        const res = await pmsApi.patch(`/indents/${id}/vendor-rates`, {
+          status: 'VendorRated',
+          item_id: row.item_id,
+          vendor_type: d.vendorType,
+          product_code: d.productCode,
+          ...(isEquipment ? { min_monthly_hours: Number(d.minMonthlyHours) } : {}),
+          comparison_sheet_url: comparisonUrl,
+          comparison_sheet_filename: d.comparisonFile?.name || row.comparison_sheet_filename || null,
+          vendors: d.vendors.map((v: any, i: number) => ({
+            vendor_name: v.vendor_name,
+            rate: Number(v.rate),
+            gst_percent: Number(v.gst_percent) || 0,
+            payment_terms: v.payment_terms,
+            delivery_days: Number(v.delivery_days) || 0,
+            quotation_url: quotationUrls[i],
+            quotation_filename: v.quotation_filename,
+            enquiry_no: v.enquiry_no,
+            enquiry_date: v.enquiry_date || null,
+            rate_unit: v.rate_unit,
+            whatsapp: v.whatsapp,
+            email: v.email,
+            make: v.make,
+          })),
+        });
+
+        if (res?.error && !res.success) {
+          toast.error(`${row.product_name || 'Item'}: ${res.error || 'Failed to save vendor rates'}`);
+          loadPending();
+          return;
+        }
       }
 
-      toast.success(
-        `Vendor rates submitted for Indent ${selectedIndent.indent_number || 'PI'}`
-      );
+      toast.success(`Vendor rates submitted for Indent ${selectedIndent.indent_number || 'PI'}`);
       handleCloseModal();
       loadPending();
     } catch (err: any) {
@@ -386,6 +427,8 @@ export default function PmsVendorRateView() {
     return indNo.includes(q) || proj.includes(q) || prod.includes(q);
   });
 
+  const groupedPending = groupRows(filteredPending);
+
   const filteredHistory = historyList.filter((row) => {
     const q = searchHistory.toLowerCase();
     const indNo = String(row.indent_number || row.indentNo || '').toLowerCase();
@@ -401,7 +444,7 @@ export default function PmsVendorRateView() {
         <TabsList className="grid w-full grid-cols-2 max-w-md bg-slate-100 p-1 rounded-xl">
           <TabsTrigger value="pending" className="font-semibold rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
             <Clock className="w-4 h-4 mr-2 text-sky-600" />
-            Pending Rate Entry ({pendingList.length})
+            Pending Rate Entry ({groupRows(pendingList).length})
           </TabsTrigger>
           <TabsTrigger value="history" className="font-semibold rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
             <FileCheck2 className="w-4 h-4 mr-2 text-cyan-600" />
@@ -455,27 +498,25 @@ export default function PmsVendorRateView() {
                       <TableHead className="text-xs font-bold text-slate-700">Project</TableHead>
                       <TableHead className="text-xs font-bold text-slate-700">Indenter</TableHead>
                       <TableHead className="text-xs font-bold text-slate-700">Priority</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700">Product / Item</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700 text-right">Qty</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700">UOM</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">Type</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">Items</TableHead>
                       <TableHead className="text-xs font-bold text-slate-700">Expected Date</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700">Specs</TableHead>
                       <TableHead className="text-xs font-bold text-slate-700 text-right">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {loadingPending ? (
                       <TableRow>
-                        <TableCell colSpan={11} className="h-32 text-center text-xs text-slate-500">
+                        <TableCell colSpan={9} className="h-32 text-center text-xs text-slate-500">
                           <div className="flex flex-col items-center justify-center gap-2">
                             <RefreshCw className="w-5 h-5 animate-spin text-sky-600" />
                             Loading indents awaiting vendor rates...
                           </div>
                         </TableCell>
                       </TableRow>
-                    ) : filteredPending.length === 0 ? (
+                    ) : groupedPending.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={11} className="h-32 text-center text-xs text-slate-500">
+                        <TableCell colSpan={9} className="h-32 text-center text-xs text-slate-500">
                           <div className="flex flex-col items-center justify-center gap-1">
                             <CheckCircle2 className="w-5 h-5 text-sky-500" />
                             No pending indents awaiting vendor rates.
@@ -483,15 +524,19 @@ export default function PmsVendorRateView() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredPending.map((row, idx) => {
+                      groupedPending.map((group, idx) => {
+                        const row = group.rows[0];
                         const indentNo = row.indent_number || row.indentNo || `PI-${String(row.id || idx).padStart(4, '0')}`;
                         const isCritical = row.priority === 'Critical';
+                        const isEq = group.group_type === 'Equipment';
 
                         return (
-                          <TableRow key={`${row.id}-${row.item_id || idx}`} className="hover:bg-slate-50/70 transition-colors">
-                            <TableCell className="font-semibold text-xs text-sky-700 whitespace-nowrap">
-                              {indentNo}
-                            </TableCell>
+                          <TableRow
+                            key={group.group_key}
+                            onClick={() => handleOpenRateModal(group)}
+                            className="hover:bg-slate-50/70 transition-colors cursor-pointer"
+                          >
+                            <TableCell className="font-semibold text-xs text-sky-700 whitespace-nowrap">{indentNo}</TableCell>
                             <TableCell className="text-xs text-slate-600 whitespace-nowrap">
                               {formatDate(row.indent_date || row.date || row.created_at)}
                             </TableCell>
@@ -503,30 +548,26 @@ export default function PmsVendorRateView() {
                             </TableCell>
                             <TableCell className="text-xs whitespace-nowrap">
                               {isCritical ? (
-                                <Badge className="bg-red-50 text-red-700 border-red-200 text-[11px] font-semibold">
-                                  Critical
-                                </Badge>
+                                <Badge className="bg-red-50 text-red-700 border-red-200 text-[11px] font-semibold">Critical</Badge>
                               ) : (
-                                <Badge variant="outline" className="text-slate-600 bg-slate-50 text-[11px]">
-                                  Non-Critical
-                                </Badge>
+                                <Badge variant="outline" className="text-slate-600 bg-slate-50 text-[11px]">Non-Critical</Badge>
                               )}
                             </TableCell>
-                            <TableCell className="text-xs font-medium text-slate-900 max-w-[180px] truncate" title={row.product_name}>
-                              {row.product_name || '-'}
+                            <TableCell className="text-xs whitespace-nowrap">
+                              <Badge variant="outline" className={cn('text-[11px]', isEq ? 'border-orange-300 text-orange-700 bg-orange-50' : 'border-sky-300 text-sky-700 bg-sky-50')}>
+                                {isEq ? 'Equipment' : 'Product'}
+                              </Badge>
                             </TableCell>
-                            <TableCell className="text-xs text-right font-bold text-slate-900">{row.quantity ?? '-'}</TableCell>
-                            <TableCell className="text-xs text-slate-600">{row.uom || '-'}</TableCell>
+                            <TableCell className="text-xs font-medium text-slate-900 max-w-[260px] truncate" title={group.rows.map((r: any) => r.product_name).join(', ')}>
+                              {group.rows.length} item{group.rows.length > 1 ? 's' : ''}: {group.rows.map((r: any) => r.product_name).join(', ')}
+                            </TableCell>
                             <TableCell className="text-xs text-slate-600 whitespace-nowrap">
                               {formatDate(row.expected_date)}
-                            </TableCell>
-                            <TableCell className="text-xs text-slate-500 max-w-[160px] truncate" title={row.specifications}>
-                              {row.specifications || '-'}
                             </TableCell>
                             <TableCell className="text-xs text-right whitespace-nowrap">
                               <Button
                                 size="sm"
-                                onClick={() => handleOpenRateModal(row)}
+                                onClick={(e) => { e.stopPropagation(); handleOpenRateModal(group); }}
                                 className="bg-sky-600 hover:bg-sky-700 text-white font-medium text-xs h-8 px-3 shadow-sm gap-1"
                               >
                                 <DollarSign className="w-3.5 h-3.5" /> Update Rates
@@ -694,6 +735,35 @@ export default function PmsVendorRateView() {
                   </span>
                 </div>
               </div>
+
+              {selectedGroup.length > 1 && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    Items in this indent ({selectedGroup.length}) – enter rates for each
+                  </Label>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedGroup.map((r) => {
+                      const active = r.item_id === selectedIndent.item_id;
+                      const d = active ? snapshotDraft() : drafts[r.item_id];
+                      const done = d && !validateDraft(d, r);
+                      return (
+                        <button
+                          type="button"
+                          key={r.item_id}
+                          onClick={() => handleSwitchItem(r)}
+                          className={cn(
+                            'px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors',
+                            active ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          )}
+                        >
+                          {done && <CheckCircle2 className={cn('w-3.5 h-3.5', active ? 'text-white' : 'text-emerald-600')} />}
+                          {r.product_name || 'Item'} · {r.quantity} {r.uom || ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <datalist id="pms-vendor-master">
                 {vendorMaster.map((m) => (

@@ -55,6 +55,7 @@ export default function PmsIndentApprovalView() {
 
   // Selected Indent for Approval Dialog
   const [selectedIndent, setSelectedIndent] = useState<any | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<any[]>([]);
   const [approvalDecision, setApprovalDecision] = useState<'Approved' | 'Rejected'>('Approved');
   const [approvalRemarks, setApprovalRemarks] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -81,6 +82,7 @@ export default function PmsIndentApprovalView() {
               uom: it.uom,
               expected_date: it.expected_date,
               specifications: it.specifications,
+              indent_type: it.indent_type,
               attachment: it.attachment,
               attachment_name: it.attachment_name,
             });
@@ -144,17 +146,32 @@ export default function PmsIndentApprovalView() {
     }
   }, [activeTab]);
 
-  const handleOpenApproveModal = (row: any) => {
-    setSelectedIndent(row);
+  // One row per indent; Product and Equipment items go through separate flows
+  const groupRows = (rows: any[]) => {
+    const map = new Map<string, any>();
+    rows.forEach((r, i) => {
+      const type = r.indent_type === 'Equipment' ? 'Equipment' : 'Product';
+      const key = `${r.id ?? r.indent_id ?? i}|${type}`;
+      if (!map.has(key)) map.set(key, { ...r, group_key: key, group_type: type, rows: [] });
+      map.get(key).rows.push(r);
+    });
+    return Array.from(map.values());
+  };
+
+  const handleOpenApproveModal = (group: any) => {
+    setSelectedGroup(group.rows);
+    setSelectedIndent(group.rows[0]);
     setApprovalDecision('Approved');
     setApprovalRemarks('');
   };
 
   const handleCloseModal = () => {
     setSelectedIndent(null);
+    setSelectedGroup([]);
     setApprovalRemarks('');
   };
 
+  // Approve / reject every item of the indent together
   const handleApprovalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedIndent) return;
@@ -162,19 +179,21 @@ export default function PmsIndentApprovalView() {
     const id = selectedIndent.id || selectedIndent.indent_id;
     setSubmitting(true);
     try {
-      const res = await pmsApi.patch(`/indents/${id}/approve`, {
-        status: approvalDecision,
-        remarks: approvalRemarks,
-        item_id: selectedIndent.item_id,
-      });
-
-      if (res?.error && !res.success) {
-        toast.error(res.error || 'Failed to submit decision');
-        return;
+      for (const row of selectedGroup) {
+        const res = await pmsApi.patch(`/indents/${id}/approve`, {
+          status: approvalDecision,
+          remarks: approvalRemarks,
+          item_id: row.item_id,
+        });
+        if (res?.error && !res.success) {
+          toast.error(`${row.product_name || 'Item'}: ${res.error || 'Failed to submit decision'}`);
+          loadPending();
+          return;
+        }
       }
 
       toast.success(
-        `Indent ${selectedIndent.indent_number || 'PI'} marked as ${approvalDecision}`
+        `Indent ${selectedIndent.indent_number || 'PI'} (${selectedGroup.length} item${selectedGroup.length > 1 ? 's' : ''}) marked as ${approvalDecision}`
       );
       handleCloseModal();
       loadPending();
@@ -195,6 +214,8 @@ export default function PmsIndentApprovalView() {
     return indNo.includes(q) || proj.includes(q) || prod.includes(q) || ind.includes(q);
   });
 
+  const groupedPending = groupRows(filteredPending);
+
   const filteredHistory = historyList.filter((row) => {
     const q = searchHistory.toLowerCase();
     const indNo = String(row.indent_number || row.indentNo || '').toLowerCase();
@@ -210,7 +231,7 @@ export default function PmsIndentApprovalView() {
         <TabsList className="grid w-full grid-cols-2 max-w-md bg-slate-100 p-1 rounded-xl">
           <TabsTrigger value="pending" className="font-semibold rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
             <Clock className="w-4 h-4 mr-2 text-amber-600" />
-            Pending Approval ({pendingList.length})
+            Pending Approval ({groupRows(pendingList).length})
           </TabsTrigger>
           <TabsTrigger value="history" className="font-semibold rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
             <FileCheck2 className="w-4 h-4 mr-2 text-emerald-600" />
@@ -265,12 +286,9 @@ export default function PmsIndentApprovalView() {
                       <TableHead className="text-xs font-bold text-slate-700">Project</TableHead>
                       <TableHead className="text-xs font-bold text-slate-700">Indenter</TableHead>
                       <TableHead className="text-xs font-bold text-slate-700">Priority</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700">Group Head</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700">Product / Equipment</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700 text-right">Qty</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700">UOM</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">Type</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">Items</TableHead>
                       <TableHead className="text-xs font-bold text-slate-700">Expected Date</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700">Specs / Remarks</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -283,9 +301,9 @@ export default function PmsIndentApprovalView() {
                           </div>
                         </TableCell>
                       </TableRow>
-                    ) : filteredPending.length === 0 ? (
+                    ) : groupedPending.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={12} className="h-32 text-center text-xs text-slate-500">
+                        <TableCell colSpan={8} className="h-32 text-center text-xs text-slate-500">
                           <div className="flex flex-col items-center justify-center gap-1">
                             <CheckCircle2 className="w-5 h-5 text-emerald-500" />
                             No pending indents awaiting approval.
@@ -293,16 +311,17 @@ export default function PmsIndentApprovalView() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredPending.map((row, idx) => {
+                      groupedPending.map((group, idx) => {
+                        const row = group.rows[0];
                         const indentNo = row.indent_number || row.indentNo || `PI-${String(row.id || idx).padStart(4, '0')}`;
                         const isCritical = row.priority === 'Critical';
 
                         return (
-                          <TableRow key={`${row.id}-${row.item_id || idx}`} className="hover:bg-slate-50/70 transition-colors">
+                          <TableRow key={group.group_key} onClick={() => handleOpenApproveModal(group)} className="hover:bg-slate-50/70 transition-colors cursor-pointer">
                             <TableCell className="text-xs whitespace-nowrap">
                               <Button
                                 size="sm"
-                                onClick={() => handleOpenApproveModal(row)}
+                                onClick={(e) => { e.stopPropagation(); handleOpenApproveModal(group); }}
                                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs h-8 px-3 shadow-sm gap-1"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" /> Approve
@@ -331,17 +350,16 @@ export default function PmsIndentApprovalView() {
                                 </Badge>
                               )}
                             </TableCell>
-                            <TableCell className="text-xs text-slate-600">{row.group_head || '-'}</TableCell>
-                            <TableCell className="text-xs font-medium text-slate-900 max-w-[180px] truncate" title={row.product_name}>
-                              {row.product_name || '-'}
+                            <TableCell className="text-xs whitespace-nowrap">
+                              <Badge variant="outline" className={cn('text-[11px]', group.group_type === 'Equipment' ? 'border-orange-300 text-orange-700 bg-orange-50' : 'border-slate-300 text-slate-700 bg-slate-50')}>
+                                {group.group_type}
+                              </Badge>
                             </TableCell>
-                            <TableCell className="text-xs text-right font-bold text-slate-900">{row.quantity ?? '-'}</TableCell>
-                            <TableCell className="text-xs text-slate-600">{row.uom || '-'}</TableCell>
+                            <TableCell className="text-xs font-medium text-slate-900 max-w-[320px] truncate" title={group.rows.map((r: any) => r.product_name).join(', ')}>
+                              {group.rows.length} item{group.rows.length > 1 ? 's' : ''}: {group.rows.map((r: any) => r.product_name).join(', ')}
+                            </TableCell>
                             <TableCell className="text-xs text-slate-600 whitespace-nowrap">
                               {formatDate(row.expected_date)}
-                            </TableCell>
-                            <TableCell className="text-xs text-slate-500 max-w-[160px] truncate" title={row.specifications}>
-                              {row.specifications || '-'}
                             </TableCell>
                           </TableRow>
                         );
@@ -473,7 +491,7 @@ export default function PmsIndentApprovalView() {
 
       {/* APPROVAL DIALOG */}
       <Dialog open={!!selectedIndent} onOpenChange={(open) => !open && handleCloseModal()}>
-        <DialogContent className="max-w-lg bg-white rounded-2xl p-6 shadow-xl">
+        <DialogContent className="w-[95vw] max-w-2xl bg-white rounded-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader className="border-b border-slate-100 pb-4">
             <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <FileCheck2 className="w-5 h-5 text-emerald-600" />
@@ -515,31 +533,39 @@ export default function PmsIndentApprovalView() {
                   </div>
                 </div>
 
-                <div className="border-t border-slate-200 pt-2 grid grid-cols-2 gap-3">
-                  <div>
-                    <span className="text-slate-500 font-medium">Product / Item:</span>{' '}
-                    <span className="font-bold text-slate-900 block mt-0.5">
-                      {selectedIndent.product_name || '-'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 font-medium">Quantity:</span>{' '}
-                    <span className="font-bold text-blue-700 block mt-0.5">
-                      {selectedIndent.quantity} {selectedIndent.uom || ''}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 font-medium">Required By:</span>{' '}
-                    <span className="text-slate-700 block mt-0.5">{formatDate(selectedIndent.expected_date)}</span>
+                <div className="border-t border-slate-200 pt-2 space-y-2">
+                  <span className="text-slate-500 font-medium">
+                    Items ({selectedGroup.length}) – decision applies to all
+                  </span>
+                  <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                    <Table>
+                      <TableHeader className="bg-slate-100">
+                        <TableRow>
+                          <TableHead className="text-[11px] font-bold">Product / Item</TableHead>
+                          <TableHead className="text-[11px] font-bold">Group Head</TableHead>
+                          <TableHead className="text-[11px] font-bold text-right">Qty</TableHead>
+                          <TableHead className="text-[11px] font-bold">Required By</TableHead>
+                          <TableHead className="text-[11px] font-bold">Specs</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {selectedGroup.map((r) => (
+                          <TableRow key={r.item_id}>
+                            <TableCell className="text-xs font-semibold text-slate-900">{r.product_name || '-'}</TableCell>
+                            <TableCell className="text-xs text-slate-600">{r.group_head || '-'}</TableCell>
+                            <TableCell className="text-xs text-right font-bold text-blue-700">
+                              {r.quantity} {r.uom || ''}
+                            </TableCell>
+                            <TableCell className="text-xs text-slate-600 whitespace-nowrap">{formatDate(r.expected_date)}</TableCell>
+                            <TableCell className="text-xs text-slate-500 italic max-w-[140px] truncate" title={r.specifications}>
+                              {r.specifications || '-'}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
                   </div>
                 </div>
-
-                {selectedIndent.specifications && (
-                  <div className="border-t border-slate-200 pt-2">
-                    <span className="text-slate-500 font-medium">Specifications:</span>
-                    <p className="text-slate-700 mt-1 italic">{selectedIndent.specifications}</p>
-                  </div>
-                )}
               </div>
 
               {/* Decision Radio */}
@@ -561,7 +587,7 @@ export default function PmsIndentApprovalView() {
                   >
                     <RadioGroupItem value="Approved" id="decision-approved" />
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span className="text-xs">Approve Indent</span>
+                    <span className="text-xs">Approve All</span>
                   </label>
 
                   <label
@@ -575,7 +601,7 @@ export default function PmsIndentApprovalView() {
                   >
                     <RadioGroupItem value="Rejected" id="decision-rejected" />
                     <XCircle className="w-4 h-4 text-rose-600" />
-                    <span className="text-xs">Reject Indent</span>
+                    <span className="text-xs">Reject All</span>
                   </label>
                 </RadioGroup>
               </div>

@@ -1003,7 +1003,7 @@ export default function PmsCreateIndentView() {
               </CardHeader>
               <CardContent className="p-4 sm:p-6 space-y-4">
                 <div className="rounded-[3px] overflow-x-auto border border-slate-200">
-                  <Table className="min-w-[900px]">
+                  <Table className="min-w-[1200px]">
                     <TableHeader className="bg-[#f1f5f9]">
                       <TableRow>
                         {['S/N', 'Item *', 'Qty *', 'Unit', 'Required Date *', 'Attachment', 'Specifications / Remarks', ''].map((h) => (
@@ -1021,7 +1021,7 @@ export default function PmsCreateIndentView() {
                       ) : subContracts.map((sc, idx) => (
                         <TableRow key={idx}>
                           <TableCell className="text-xs">{idx + 1}</TableCell>
-                          <TableCell className="min-w-[260px]">
+                          <TableCell className="min-w-[460px]">
                             <ComboBox
                               options={storeItems.map((i) => ({ label: i.groupHead ? `${i.name} (${i.groupHead})` : i.name, value: i.key }))}
                               value={sc.item_key ? [sc.item_key] : []}
@@ -1030,6 +1030,8 @@ export default function PmsCreateIndentView() {
                                 if (it) changeSubContract(idx, { item_key: it.key, work_name: it.name, uom: it.uom });
                               }}
                               placeholder="Select Item from Master"
+                              labelClassName="max-w-none"
+                              popoverClassName="w-[460px]"
                             />
                           </TableCell>
                           <TableCell><Input type="number" step="any" min="0" className="h-8 w-24 text-xs" value={sc.quantity} onChange={(e) => changeSubContract(idx, { quantity: e.target.value })} placeholder="0" /></TableCell>
