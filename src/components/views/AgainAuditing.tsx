@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { ColumnDef, Row } from '@tanstack/react-table';
 import DataTable from '../element/DataTable';
 import { useAuth } from '@/context/AuthContext';
+import { useProject } from '@/context/ProjectContext';
 import { formatDateTime, parseCustomDate, formatDate, getPublicFileUrl } from '@/lib/utils';
 import { Button } from '../ui/button';
 import {
@@ -43,13 +44,14 @@ export default function AgainAuditingTable() {
   const [selectedRow, setSelectedRow] = useState<TallyEntryRecord | null>(null);
   const [openDialog, setOpenDialog] = useState(false);
   const { user } = useAuth();
+  const { effectivePermittedFirms } = useProject();
 
   const fetchData = async () => {
     setDataLoading(true);
     try {
-      const records = await fetchTallyEntryRecords(user?.firm_access || []);
+      const records = await fetchTallyEntryRecords(effectivePermittedFirms);
 
-      const filteredByFirm = filterByFirmAccess(records, user?.firm_access || [], {
+      const filteredByFirm = filterByFirmAccess(records, effectivePermittedFirms, {
         id: (i) => i.firm_id,
         name: (i) => i.firmNameMatch
       });
@@ -70,7 +72,7 @@ export default function AgainAuditingTable() {
     if (user?.username) {
       fetchData();
     }
-  }, [user?.username, user?.firm_access]);
+  }, [user?.username, effectivePermittedFirms]);
 
   // Validation schema
   const schema = z.object({

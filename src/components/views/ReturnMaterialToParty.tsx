@@ -22,6 +22,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Truck } from 'lucide-react';
 import { Tabs, TabsContent } from '../ui/tabs';
 import { useAuth } from '@/context/AuthContext';
+import { useProject } from '@/context/ProjectContext';
+import { filterByFirmAccess } from '@/lib/firmAccess';
 import { hasPageAccess } from '@/components/element/PermissionGuard';
 import Heading from '../element/Heading';
 import { Pill } from '../ui/pill';
@@ -70,6 +72,7 @@ interface StoreInHistoryData {
 
 export default () => {
     const { user } = useAuth();
+    const { effectivePermittedFirms } = useProject();
 
     const [pendingData, setPendingData] = useState<StoreInPendingData[]>([]);
     const [historyData, setHistoryData] = useState<StoreInHistoryData[]>([]);
@@ -83,10 +86,9 @@ export default () => {
             const data = await fetchStoreInRecords();
 
             // Filter by Project Name
-            const filteredByFirm = data.filter((item) => {
-                const permittedFirms = (user?.firm_access || []).map(f => f.trim().toLowerCase());
-                const itemFirm = (item.firmNameMatch || '').trim().toLowerCase();
-                return permittedFirms.includes('all') || permittedFirms.includes(itemFirm);
+            const filteredByFirm = filterByFirmAccess(data, effectivePermittedFirms, {
+                id: (item) => item.firm_id,
+                name: (item) => item.firmNameMatch,
             });
 
             const pending = filteredByFirm
@@ -147,7 +149,7 @@ export default () => {
 
     useEffect(() => {
         fetchData();
-    }, [user?.firm_access]);
+    }, [effectivePermittedFirms]);
 
     const canEditReturn = hasPageAccess(user as any, 'finance_logistics', 'EDIT', 'returnMaterialToParty');
 

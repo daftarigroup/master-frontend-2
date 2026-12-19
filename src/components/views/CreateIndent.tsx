@@ -19,6 +19,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import DataTable from '../element/DataTable';
 import { fetchIndentRecords, deleteIndentRecord, uploadIndentAttachment, type IndentRecord } from '@/services/indentService';
 import { filterByFirmAccess } from '@/lib/firmAccess';
+import { useProject } from '@/context/ProjectContext';
 import { canDeleteStoreStage } from '@/lib/roleAccess';
 import StageDeleteDialog from '../element/StageDeleteDialog';
 import { AttachmentUploadField } from '../element/AttachmentUploadField';
@@ -140,10 +141,11 @@ export default () => {
     const [searchTermAreaOfUse, setSearchTermAreaOfUse] = useState('');
     const [searchTermFirmName, setSearchTermFirmName] = useState('');
     // History: only the visible page comes from the server.
-    const historyFirms = (user?.administrate || !user?.firm_access || user?.firm_access.length === 0) ? undefined : user.firm_access;
+    // Follows the project selected in the header (falls back to the user's firm access for "All Projects").
+    const { effectivePermittedFirms: historyFirms } = useProject();
     const history = useServerTable<IndentRecord>(
         (request) => fetchPaged(historyFirms, {}, request, (paging) => fetchIndentRecords(historyFirms, undefined, paging)),
-        [user?.administrate, user?.firm_access],
+        [historyFirms],
     );
     const historyData = history.rows;
     const fetchHistory = async () => history.reload();

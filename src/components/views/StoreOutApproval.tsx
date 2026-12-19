@@ -26,6 +26,7 @@ import { toast } from 'sonner';
 import { PackageCheck } from 'lucide-react';
 import { Tabs, TabsContent } from '../ui/tabs';
 import { useAuth } from '@/context/AuthContext';
+import { useProject } from '@/context/ProjectContext';
 import { hasPageAccess } from '@/components/element/PermissionGuard';
 import Heading from '../element/Heading';
 import { formatDate } from '@/lib/utils';
@@ -64,6 +65,7 @@ interface HistoryData {
 
 export default () => {
     const { user } = useAuth();
+    const { effectivePermittedFirms } = useProject();
     const [openDialog, setOpenDialog] = useState(false);
     const [tableData, setTableData] = useState<StoreOutTableData[]>([]);
     const [selectedIndent, setSelectedIndent] = useState<StoreOutTableData | null>(null);
@@ -73,12 +75,12 @@ export default () => {
     // History: only the visible page comes from the server.
     const history = useServerTable<IndentRecord>(
         (request) => fetchPaged(
-            user?.firm_access || [],
+            effectivePermittedFirms,
             { indent_type: 'Store Out', any__: 'approved_date|indent_status:Rejected' },
             request,
-            (paging) => fetchIndentRecords(user?.firm_access || [], undefined, paging),
+            (paging) => fetchIndentRecords(effectivePermittedFirms, undefined, paging),
         ),
-        [user?.firm_access],
+        [effectivePermittedFirms],
     );
 
     const historyData: HistoryData[] = history.rows.map(sheet => ({
@@ -101,14 +103,14 @@ export default () => {
         try {
             setDataLoading(true);
             const { rows: data } = await fetchPaged(
-                user?.firm_access || [],
+                effectivePermittedFirms,
                 { indent_type: 'Store Out', exclude__indent_status: 'Rejected' },
                 { page: 1, limit: 'all' },
-                (paging) => fetchIndentRecords(user?.firm_access || [], undefined, paging),
+                (paging) => fetchIndentRecords(effectivePermittedFirms, undefined, paging),
             );
 
             // Filter by Project Name match using global utility
-            const filteredByFirm = filterByFirmAccess(data, user?.firm_access || [], {
+            const filteredByFirm = filterByFirmAccess(data, effectivePermittedFirms, {
                 id: (i) => (i as any).firm_id,
                 name: (i) => (i as any).firm_name
             });

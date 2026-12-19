@@ -32,6 +32,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useSheets } from '@/context/SheetsContext';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { useAuth } from '@/context/AuthContext';
+import { useProject } from '@/context/ProjectContext';
 import { isAllowedFirm } from '@/lib/firmAccess';
 import { cn, formatDate } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -132,6 +133,7 @@ const Badge = ({
 
 export default function QuotationPage() {
     const { user } = useAuth();
+    const { effectivePermittedFirms } = useProject();
 
     const {
         indentSheet,
@@ -171,7 +173,7 @@ export default function QuotationPage() {
 
     const fetchLatestQuotationNumbers = async () => {
         try {
-            const quotationHistory = await fetchQuotationHistory(user?.firm_access);
+            const quotationHistory = await fetchQuotationHistory(effectivePermittedFirms);
 
             if (Array.isArray(quotationHistory)) {
                 setAllHistory(quotationHistory);
@@ -192,7 +194,7 @@ export default function QuotationPage() {
 
     useEffect(() => {
         fetchLatestQuotationNumbers();
-    }, [mode, user?.firm_access]);
+    }, [mode, effectivePermittedFirms]);
 
     // Derive suppliers directly from context data — no extra Supabase calls needed
     const masterSuppliers = useMemo<MasterSheetSupplier[]>(() => {
@@ -236,7 +238,7 @@ export default function QuotationPage() {
                         id: (item as any).firmId || item.firm_id,
                         name: item.firmName || item.firmNameMatch,
                     },
-                    user?.firm_access
+                    effectivePermittedFirms
                 );
                 if (!isFirmMatch) return false;
 

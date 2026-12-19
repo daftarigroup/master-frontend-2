@@ -435,7 +435,7 @@ export default function GetPurchase() {
 
         // Sort by timestamp descending for the UI
         setHistoryData(processedHistory.reverse());
-    }, [storeInRecords, indentRecords, user?.firm_access, user?.firmNameMatch]);
+    }, [storeInRecords, indentRecords, effectivePermittedFirms, user?.firmNameMatch]);
 
     const canEditLifting = hasPageAccess(user as any, 'orders_view', 'EDIT', 'ordersView');
 
@@ -1282,7 +1282,7 @@ export default function GetPurchase() {
             setBillAttachment({ status: 'idle', progress: 0, url: '', fileName: '' });
 
             setTimeout(async () => {
-                const firms = user?.firm_access;
+                const firms = effectivePermittedFirms;
                 const [indents, storeIns] = await Promise.all([
                     fetchIndentRecords(firms),
                     fetchStoreInRecords(firms),

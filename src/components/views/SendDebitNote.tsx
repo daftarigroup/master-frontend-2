@@ -31,6 +31,7 @@ import { Input } from '../ui/input';
 import { Truck } from 'lucide-react';
 import { Tabs, TabsContent } from '../ui/tabs';
 import { useAuth } from '@/context/AuthContext';
+import { useProject } from '@/context/ProjectContext';
 import { useSheets } from '@/context/SheetsContext';
 import { hasPageAccess } from '@/components/element/PermissionGuard';
 import Heading from '../element/Heading';
@@ -112,6 +113,7 @@ type FormValues = z.infer<typeof schema>;
 
 export default () => {
     const { user } = useAuth();
+    const { effectivePermittedFirms } = useProject();
     const { updateAll } = useSheets();
 
     const [storeInRecords, setStoreInRecords] = useState<StoreInRecord[]>([]);
@@ -132,9 +134,9 @@ export default () => {
     const debitNoteAttachment = useAttachmentUpload(uploadDebitNoteCopy);
 
     const historyFirms = useMemo(() => {
-        const access = user?.firm_access || [];
-        return access.includes('all') ? undefined : access.filter((f) => /^\d+$/.test(f));
-    }, [user?.firm_access]);
+        if (!effectivePermittedFirms) return undefined;
+        return effectivePermittedFirms.includes('all') ? undefined : effectivePermittedFirms.filter((f) => /^\d+$/.test(f));
+    }, [effectivePermittedFirms]);
 
     // History: only the visible page comes from the server.
     const history = useServerTable<StoreInRecord>(
@@ -158,14 +160,14 @@ export default () => {
 
     useEffect(() => {
         fetchAllData();
-    }, [user?.firm_access]);
+    }, [historyFirms]);
 
     useEffect(() => {
-        const permittedFirms = user?.firm_access || [];
-        const permittedIds = permittedFirms
+        const permittedFirms = effectivePermittedFirms;
+        const permittedIds = (permittedFirms || [])
             .filter(f => /^\d+$/.test(f))
             .map(Number);
-        const hasAll = permittedFirms.includes('all');
+        const hasAll = !permittedFirms || permittedFirms.includes('all');
 
         const filteredByFirm = storeInRecords.filter((item) => {
             if (hasAll) return true;
@@ -229,7 +231,7 @@ export default () => {
                     timestamp: i.timestamp || '',
                 }))
         );
-    }, [storeInRecords, user?.firm_access, history.rows]);
+    }, [storeInRecords, effectivePermittedFirms, history.rows]);
 
     useEffect(() => {
         if (!openDialog) {

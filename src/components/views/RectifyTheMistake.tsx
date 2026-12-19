@@ -23,6 +23,7 @@ import { Textarea } from '../ui/textarea';
 import { Calculator } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { useAuth } from '@/context/AuthContext';
+import { useProject } from '@/context/ProjectContext';
 import { fetchPaged } from '@/lib/serverPage';
 import { useServerTable } from '@/hooks/useServerTable';
 import { hasPageAccess } from '@/components/element/PermissionGuard';
@@ -38,6 +39,7 @@ import { formatDate, formatDateTime, getPublicFileUrl } from '@/lib/utils';
 
 export default function RectifyTheMistake() {
     const { user } = useAuth();
+    const { effectivePermittedFirms } = useProject();
     const [allData, setAllData] = useState<TallyEntryRecord[]>([]);
     const [dataLoading, setDataLoading] = useState(true);
     const [selectedItem, setSelectedItem] = useState<TallyEntryRecord | null>(null);
@@ -46,12 +48,12 @@ export default function RectifyTheMistake() {
     // History: only the visible page comes from the server.
     const history = useServerTable<TallyEntryRecord>(
         (request) => fetchPaged(
-            user?.firm_access || [],
+            effectivePermittedFirms,
             { not_null__planned2: 'true', not_null__actual2: 'true' },
             request,
-            (paging) => fetchTallyEntryRecords(user?.firm_access || [], paging),
+            (paging) => fetchTallyEntryRecords(effectivePermittedFirms, paging),
         ),
-        [user?.firm_access],
+        [effectivePermittedFirms],
     );
 
     const fetchData = async () => {
@@ -59,10 +61,10 @@ export default function RectifyTheMistake() {
         setDataLoading(true);
         try {
             const { rows: records } = await fetchPaged(
-                user?.firm_access || [],
+                effectivePermittedFirms,
                 { not_null__planned2: 'true', is_null__actual2: 'true' },
                 { page: 1, limit: 'all' },
-                (paging) => fetchTallyEntryRecords(user?.firm_access || [], paging),
+                (paging) => fetchTallyEntryRecords(effectivePermittedFirms, paging),
             );
             setAllData(records);
         } catch (error) {
@@ -75,7 +77,7 @@ export default function RectifyTheMistake() {
 
     useEffect(() => {
         fetchData();
-    }, [user.firm_access]);
+    }, [effectivePermittedFirms]);
 
     const pendingData = useMemo(() => {
         return allData.filter(i => i.planned2 && !i.actual2);

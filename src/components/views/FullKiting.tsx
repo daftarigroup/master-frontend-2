@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useAuth } from '@/context/AuthContext';
+import { useProject } from '@/context/ProjectContext';
 import { fetchPaged } from '@/lib/serverPage';
 import { useServerTable } from '@/hooks/useServerTable';
 import {
@@ -46,6 +47,7 @@ function formatDate(date: Date): string {
 
 export default function FullKiting() {
     const { user } = useAuth();
+    const { effectivePermittedFirms } = useProject();
     const [pendingData, setPendingData] = useState<FullkittingRecord[]>([]);
     const [selectedIndent, setSelectedIndent] = useState<FullkittingRecord | null>(null);
     const [openDialog, setOpenDialog] = useState(false);
@@ -56,12 +58,12 @@ export default function FullKiting() {
     // History: only the visible page comes from the server.
     const history = useServerTable<FullkittingRecord>(
         (request) => fetchPaged(
-            user?.firm_access || [],
+            effectivePermittedFirms,
             { ilike__transporting_include: 'yes', not_null__actual: 'true' },
             request,
-            (paging) => fetchFullkittingRecords(user?.firm_access || [], paging),
+            (paging) => fetchFullkittingRecords(effectivePermittedFirms, paging),
         ),
-        [user?.firm_access],
+        [effectivePermittedFirms],
     );
     const historyData = history.rows;
 
@@ -70,10 +72,10 @@ export default function FullKiting() {
         try {
             setDataLoading(true);
             const { rows: data } = await fetchPaged(
-                user?.firm_access || [],
+                effectivePermittedFirms,
                 { ilike__transporting_include: 'yes', is_null__actual: 'true' },
                 { page: 1, limit: 'all' },
-                (paging) => fetchFullkittingRecords(user?.firm_access || [], paging),
+                (paging) => fetchFullkittingRecords(effectivePermittedFirms, paging),
             );
 
             // Simple filter: only records where transportation is included
@@ -82,7 +84,7 @@ export default function FullKiting() {
             // Secondary client-side guard (defense in depth)
             const firmScopedData = filterByFirmAccess(
                 freightRecords,
-                user?.firm_access || [],
+                effectivePermittedFirms,
                 {
                     id: (i: any) => i.firm_id,
                     name: (i: any) => i.firmNameMatch
@@ -103,7 +105,7 @@ export default function FullKiting() {
         if (user?.username) {
             fetchData();
         }
-    }, [user?.username, user?.firm_access]);
+    }, [user?.username, effectivePermittedFirms]);
 
     const columns: ColumnDef<FullkittingRecord>[] = [
         {

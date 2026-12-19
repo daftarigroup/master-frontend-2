@@ -11,6 +11,7 @@ import { ClipLoader as Loader } from 'react-spinners';
 import { SearchableSelect, type SearchableOption } from '@/components/ui/searchable-select';
 import { updateIssueRecordById } from '@/services/issueService';
 import { isAllowedFirm } from '@/lib/firmAccess';
+import { useProject } from '@/context/ProjectContext';
 import type { IssueSheet } from '@/types';
 import { toast } from 'sonner';
 
@@ -29,6 +30,7 @@ export function MaintenanceIssueReturnForm({
     initialIssueId,
     onSuccess,
 }: Props) {
+    const { effectivePermittedFirms } = useProject();
     const [selectedIssueId, setSelectedIssueId] = useState<string>(initialIssueId ?? '');
     const [returnerName, setReturnerName] = useState<string>(user?.name ?? '');
     const [damageRemarks, setDamageRemarks] = useState<string>('');
@@ -120,7 +122,7 @@ export function MaintenanceIssueReturnForm({
         return (sheetIssues || []).filter((i) => {
             const isFirmMatch = isAllowedFirm(
                 { id: i.firm_id, name: i.projectName || i.firm_name },
-                user?.firm_access || []
+                effectivePermittedFirms
             );
             const isIssued = Boolean(i.actual1 && i.actual1 !== '');
             const isMaintenance = i.issueKind === 'MAINTENANCE';
@@ -129,7 +131,7 @@ export function MaintenanceIssueReturnForm({
             const { maxReturnable } = getIssueReturnableMetrics(i);
             return maxReturnable > 0;
         });
-    }, [sheetIssues, user?.firm_access, workOrderMap, woQ.data]);
+    }, [sheetIssues, effectivePermittedFirms, workOrderMap, woQ.data]);
 
     // If an initial work order was passed, pre-select first matching issue if none selected
     useEffect(() => {
