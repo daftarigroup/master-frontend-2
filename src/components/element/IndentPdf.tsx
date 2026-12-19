@@ -121,7 +121,15 @@ export interface IndentPdfProps {
     status?: string;
 }
 
-const IndentPdf = ({ indentNumber, indenterName, firmName, indentStatus, date, products, logo, status }: IndentPdfProps) => (
+const fmtDate = (d?: string) => {
+    if (!d) return '';
+    const m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : String(d);
+};
+
+const IndentPdf = ({ indentNumber, indenterName, firmName, indentStatus, date, products, logo, status }: IndentPdfProps) => {
+    const areas = Array.from(new Set(products.map(p => (p.areaOfUse || '').trim()).filter(Boolean)));
+    return (
     <Document>
         <Page size="A4" style={styles.page}>
             {logo ? (
@@ -158,6 +166,12 @@ const IndentPdf = ({ indentNumber, indenterName, firmName, indentStatus, date, p
                     <Text style={styles.label}>INDENTER NAME</Text>
                     <Text style={styles.value}>{indenterName || ''}</Text>
                 </View>
+                {areas.length > 0 ? (
+                    <View style={styles.infoItem}>
+                        <Text style={styles.label}>SITE / AREA</Text>
+                        <Text style={styles.value}>{areas.join(', ')}</Text>
+                    </View>
+                ) : null}
                 <View style={styles.infoItem}>
                     <Text style={styles.label}>PRIORITY STATUS</Text>
                     <Text style={[styles.value, { color: indentStatus === 'Critical' ? '#ef4444' : '#1e293b' }]}>
@@ -183,12 +197,11 @@ const IndentPdf = ({ indentNumber, indenterName, firmName, indentStatus, date, p
                             <Text style={{ fontFamily: 'Helvetica-Bold' }}>{p.productName || ''}</Text>
                             {Boolean(p.groupHead) ? <Text style={styles.specText}>Group: {p.groupHead}</Text> : null}
                             {Boolean(p.specifications) ? <Text style={styles.specText}>Specs: {p.specifications}</Text> : null}
-                            {Boolean(p.areaOfUse) ? <Text style={styles.specText}>Area: {p.areaOfUse}</Text> : null}
-                        </View>
+                                        </View>
                         <Text style={styles.colQty}>{String(p.quantity ?? '')}</Text>
                         <Text style={styles.colUom}>{String(p.uom ?? '')}</Text>
                         {/* <Text style={styles.colDept}>{p.department}</Text> */}
-                        <Text style={styles.colDate}>{String(p.expectedRequirementDate ?? '')}</Text>
+                        <Text style={styles.colDate}>{fmtDate(p.expectedRequirementDate)}</Text>
                     </View>
                 ))}
             </View>
@@ -198,6 +211,7 @@ const IndentPdf = ({ indentNumber, indenterName, firmName, indentStatus, date, p
             </Text>
         </Page>
     </Document>
-);
+    );
+};
 
 export default IndentPdf;
