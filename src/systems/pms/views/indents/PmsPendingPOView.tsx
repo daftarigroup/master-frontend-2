@@ -120,9 +120,25 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
     return indNo.includes(q) || proj.includes(q) || prod.includes(q) || vendor.includes(q);
   });
 
+  // Products of one indent and one vendor go on a single PO, so they share one row (work orders stay one row per machine)
+  const displayRows = (() => {
+    if (isWO) return filteredData.map((r) => ({ ...r, rows: [r] }));
+    const map = new Map<string, any>();
+    filteredData.forEach((r, i) => {
+      const k = r.vendor_name === '-' ? `${r.id}|nov|${r.item_id ?? i}` : `${r.id}|${r.vendor_name}`;
+      if (!map.has(k)) map.set(k, { ...r, rows: [] });
+      map.get(k).rows.push(r);
+    });
+    return Array.from(map.values());
+  })();
+
   const groupKey = (r: any) => `${r.vendor_name}|${r.project_id}`;
   const checkedRows = dataList.filter((r) => checked.includes(r.item_id));
-  const toggle = (row: any) => setChecked((prev) => (prev.includes(row.item_id) ? prev.filter((i) => i !== row.item_id) : [...prev, row.item_id]));
+  const toggle = (row: any) =>
+    setChecked((prev) => {
+      const ids = row.rows.map((r: any) => r.item_id);
+      return ids.every((i: any) => prev.includes(i)) ? prev.filter((i) => !ids.includes(i)) : [...new Set([...prev, ...ids])];
+    });
   const createCombined = () => {
     const sel = { indentId: checkedRows[0].id, itemId: checkedRows[0].item_id, itemIds: checkedRows.map((r) => r.item_id) };
     onSelect ? onSelect(sel) : navigate('/pms/indents/create-po', { state: sel });
@@ -201,7 +217,7 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
                       </div>
                     </TableCell>
                   </TableRow>
-                ) : filteredData.length === 0 ? (
+                ) : displayRows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={14} className="h-36 text-center text-xs text-slate-500">
                       <div className="flex flex-col items-center justify-center gap-1">
@@ -214,20 +230,20 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredData.map((row, idx) => {
+                  displayRows.map((row, idx) => {
                     const indentNo = row.indent_number || row.indentNo || `PI-${String(row.id || idx).padStart(4, '0')}`;
                     const appRate = row.approved_rate ? `₹${Number(row.approved_rate).toLocaleString('en-IN')}` : '-';
 
                     return (
                       <TableRow
-                        key={`${row.id}-${row.item_id || idx}`}
-                        onClick={() =>
-                          onSelect
-                            ? onSelect({ indentId: row.id, itemId: row.item_id })
-                            : navigate('/pms/indents/create-po', {
-                                state: { indentId: row.id, itemId: row.item_id },
-                              })
-                        }
+                        key={`${row.id}-${row.rows.map((r: any) => r.item_id).join('-') || idx}`}
+                        onClick={() => {
+                          const sel =
+                            row.rows.length > 1
+                              ? { indentId: row.id, itemId: row.item_id, itemIds: row.rows.map((r: any) => r.item_id) }
+                              : { indentId: row.id, itemId: row.item_id };
+                          onSelect ? onSelect(sel) : navigate('/pms/indents/create-po', { state: sel });
+                        }}
                         className="hover:bg-slate-50/70 transition-colors cursor-pointer"
                       >
                         <TableCell onClick={(e) => e.stopPropagation()}>
@@ -235,7 +251,7 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
                             type="checkbox"
                             aria-label="Select item"
                             title="Tick items of the same supplier and project to order them together"
-                            checked={checked.includes(row.item_id)}
+                            checked={row.rows.every((r: any) => checked.includes(r.item_id))}
                             disabled={row.vendor_name === '-' || (checkedRows.length > 0 && groupKey(checkedRows[0]) !== groupKey(row))}
                             onChange={() => toggle(row)}
                           />
@@ -249,13 +265,23 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
                         <TableCell className="text-xs font-medium text-slate-800 whitespace-nowrap">
                           {row.project_name || row.projectName || '-'}
                         </TableCell>
-                        <TableCell className="text-xs font-medium text-slate-900 max-w-[200px] truncate" title={row.product_name}>
-                          {row.product_name || '-'}
+                        <TableCell className="text-xs font-medium text-slate-900 max-w-[240px]">
+                          {row.rows.map((r: any) => (
+                            <div key={r.item_id} className="truncate py-0.5" title={r.product_name}>{r.product_name || '-'}</div>
+                          ))}
                         </TableCell>
-                        <TableCell className="text-xs text-right font-bold text-slate-900">{row.quantity ?? '-'}</TableCell>
-                        <TableCell className="text-xs text-slate-600">{row.uom || '-'}</TableCell>
+                        <TableCell className="text-xs text-right font-bold text-slate-900">
+                          {row.rows.map((r: any) => <div key={r.item_id} className="py-0.5">{r.quantity ?? '-'}</div>)}
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-600">
+                          {row.rows.map((r: any) => <div key={r.item_id} className="py-0.5">{r.uom || '-'}</div>)}
+                        </TableCell>
                         <TableCell className="text-xs font-semibold text-slate-800">{row.vendor_name || '-'}</TableCell>
-                        <TableCell className="text-xs text-right font-bold text-emerald-700 whitespace-nowrap">{appRate}</TableCell>
+                        <TableCell className="text-xs text-right font-bold text-emerald-700 whitespace-nowrap">
+                          {row.rows.map((r: any) => (
+                            <div key={r.item_id} className="py-0.5">{r.approved_rate ? `₹${Number(r.approved_rate).toLocaleString('en-IN')}` : '-'}</div>
+                          ))}
+                        </TableCell>
                         {isWO && (
                           <TableCell className="text-xs text-right text-slate-800">{row.min_monthly_hours || '-'}</TableCell>
                         )}

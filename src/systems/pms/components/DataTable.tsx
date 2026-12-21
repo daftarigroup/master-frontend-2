@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -40,6 +40,7 @@ export interface DataTableProps {
   minWidth?: string;
   stickyFirstColumn?: boolean;
   stickyLastColumn?: boolean;
+  stickyColumns?: number; // freeze this many leading (visible) columns while scrolling sideways
   totalRow?: any;
   currentPage?: number;
   totalPages?: number;
@@ -60,6 +61,7 @@ const DataTable: React.FC<DataTableProps> = ({
   minWidth = "1000px",
   stickyFirstColumn = false,
   stickyLastColumn = false,
+  stickyColumns = 0,
   totalRow = null,
   currentPage,
   totalPages,
@@ -205,6 +207,35 @@ const DataTable: React.FC<DataTableProps> = ({
   const filteredHeaders = useMemo(() => {
     return headers.filter((_, idx) => visibleIndices.includes(idx));
   }, [headers, visibleIndices]);
+
+  // Frozen leading columns: each one sticks at the combined width of the ones before it
+  const thRefs = useRef<any[]>([]);
+  const [stickyLeft, setStickyLeft] = useState<number[]>([]);
+  useLayoutEffect(() => {
+    if (!stickyColumns) return;
+    const measure = () => {
+      let left = 0;
+      const next: number[] = [];
+      for (let i = 0; i < stickyColumns; i++) {
+        next.push(left);
+        left += thRefs.current[i]?.getBoundingClientRect().width || 0;
+      }
+      setStickyLeft((prev) => (prev.length === next.length && prev.every((v, i) => Math.abs(v - next[i]) < 0.5) ? prev : next));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [stickyColumns, filteredHeaders, data]);
+  const frozenStyle = (i: number, z: number, bg: string) =>
+    stickyColumns && i < stickyColumns
+      ? {
+          position: 'sticky' as const,
+          left: stickyLeft[i] || 0,
+          zIndex: z,
+          background: bg,
+          ...(i === stickyColumns - 1 ? { boxShadow: '2px 0 4px rgba(0,0,0,0.08)' } : {}),
+        }
+      : {};
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-white">
@@ -394,8 +425,10 @@ const DataTable: React.FC<DataTableProps> = ({
                   return (
                     <th
                       key={filteredIndex}
+                      ref={(el) => { if (filteredIndex < stickyColumns) thRefs.current[filteredIndex] = el; }}
                       className={`px-4 py-3 ${alignClass} align-middle text-sm font-semibold text-gray-900 whitespace-nowrap uppercase tracking-wider`}
                       style={{
+                        ...frozenStyle(filteredIndex, 20, '#f9fafb'),
                         ...(isFirst ? { position: 'sticky', left: 0, zIndex: 20, background: '#f9fafb', boxShadow: '2px 0 4px rgba(0,0,0,0.08)' } : {}),
                         ...(isLast  ? { position: 'sticky', right: 0, zIndex: 20, background: '#f9fafb', boxShadow: '-2px 0 4px rgba(0,0,0,0.08)' } : {}),
                       }}
@@ -414,7 +447,11 @@ const DataTable: React.FC<DataTableProps> = ({
 
                 const rawChildren = React.Children.toArray((rowElement.props as any)?.children);
                 if (rawChildren.length === headers.length) {
-                  const filteredChildren = visibleIndices.map(i => rawChildren[i]);
+                  const filteredChildren = visibleIndices.map((i, vi) => {
+                    const cell: any = rawChildren[i];
+                    if (!stickyColumns || vi >= stickyColumns || !React.isValidElement(cell)) return cell;
+                    return React.cloneElement(cell, { style: { ...((cell.props as any).style || {}), ...frozenStyle(vi, 5, '#ffffff') } });
+                  });
                   return React.cloneElement(rowElement as React.ReactElement<any>, { key: rowElement.key || index }, filteredChildren);
                 }
                 return rowElement;
@@ -441,7 +478,7 @@ const DataTable: React.FC<DataTableProps> = ({
                         const align = (origHeader && typeof origHeader === 'object' && origHeader.align) ? origHeader.align : 'center';
                         const alignClass = align === 'left' ? 'text-left' : align === 'right' ? 'text-right' : 'text-center';
                         return (
-                          <td key={cellIdx} className={`px-4 py-3 ${alignClass} align-middle text-sm font-bold text-gray-900 whitespace-nowrap`}>
+                          <td key={cellIdx} style={frozenStyle(cellIdx, 5, '#f3f4f6')} className={`px-4 py-3 ${alignClass} align-middle text-sm font-bold text-gray-900 whitespace-nowrap`}>
                             {cell || cell === 0 ? cell : '-'}
                           </td>
                         );

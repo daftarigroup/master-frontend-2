@@ -54,6 +54,31 @@ const costPerHour = (v: any, minHours: any) => {
   return (unit.includes('day') ? rate * 30 : rate) / hrs;
 };
 
+// One pending row per indent for products; equipment lines stay separate
+const groupRows = (rows: any[]) => {
+  const map = new Map<string, any>();
+  rows.forEach((r, i) => {
+    const key = `${r.id ?? r.indent_id ?? i}|${r.indent_type === 'Equipment' ? `Equipment-${r.item_id}` : r.indent_type === 'SubContractor' ? 'SubContractor' : 'Product'}`;
+    if (!map.has(key)) map.set(key, { ...r, group_key: key, rows: [] });
+    map.get(key).rows.push(r);
+  });
+  return Array.from(map.values());
+};
+
+// Vendors that quoted on the items of a group, one entry per vendor name
+const groupVendorList = (rows: any[]) => {
+  const seen = new Map<string, any>();
+  rows.forEach((r) =>
+    (r.vendors || []).forEach((v: any) => {
+      const k = String(v.vendor_name || '').trim().toLowerCase();
+      if (k && !seen.has(k)) seen.set(k, v);
+    })
+  );
+  return Array.from(seen.values());
+};
+const quoteOf = (row: any, vendorName: string) =>
+  (row.vendors || []).find((v: any) => String(v.vendor_name || '').trim().toLowerCase() === String(vendorName || '').trim().toLowerCase());
+
 const matches = (row: any, q: string) =>
   [row.indent_number, row.indentNo, row.project_name, row.product_name]
     .map((v) => String(v || '').toLowerCase())
@@ -70,6 +95,8 @@ export default function PmsApprovalView() {
 
   const [selectedIndent, setSelectedIndent] = useState<any | null>(null);
   const [vendorIdx, setVendorIdx] = useState<number | null>(null);
+  const [groupItems, setGroupItems] = useState<any[]>([]);
+  const [itemRates, setItemRates] = useState<Record<string, string>>({});
   const [decision, setDecision] = useState<'Approved' | 'Rejected'>('Approved');
   const [approvedRate, setApprovedRate] = useState<number | string>('');
   const [remarks, setRemarks] = useState('');
@@ -93,18 +120,26 @@ export default function PmsApprovalView() {
     activeTab === 'history' ? loadHistory() : loadPending();
   }, [activeTab]);
 
-  const handleOpen = (row: any) => {
+  const handleOpen = (group: any) => {
+    const multi = group.rows.length > 1;
+    const row = multi ? group.rows[0] : group.rows[0] || group;
+    setGroupItems(multi ? group.rows : []);
+    setItemRates({});
     setSelectedIndent(row);
     setVendorIdx(0);
     setDecision('Approved');
     setApprovedRate('');
     setRemarks('');
   };
-  const handleClose = () => setSelectedIndent(null);
+  const handleClose = () => {
+    setSelectedIndent(null);
+    setGroupItems([]);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedIndent) return;
+    if (groupItems.length > 1) return handleGroupSubmit();
     const vendors = Array.isArray(selectedIndent.vendors) ? selectedIndent.vendors : [];
     const chosen = vendorIdx !== null ? vendors[vendorIdx] : null;
     if (decision === 'Approved') {
@@ -133,7 +168,47 @@ export default function PmsApprovalView() {
     }
   };
 
+  const handleGroupSubmit = async () => {
+    const list = groupVendorList(groupItems);
+    const chosen = vendorIdx !== null ? list[vendorIdx] : null;
+    if (decision === 'Approved') {
+      if (!chosen) return toast.error('Please select a vendor');
+      for (const r of groupItems) {
+        if (!quoteOf(r, chosen.vendor_name)) return toast.error(`${chosen.vendor_name} has no quote for ${r.product_name}`);
+        if (!(Number(itemRates[r.item_id]) > 0)) return toast.error(`Enter a valid approved rate for ${r.product_name}`);
+      }
+    }
+    setSubmitting(true);
+    try {
+      const id = selectedIndent.id || selectedIndent.indent_id;
+      for (const r of groupItems) {
+        const q = chosen ? quoteOf(r, chosen.vendor_name) : null;
+        const res = await pmsApi.patch(`/indents/${id}/approval`, {
+          decision,
+          item_id: r.item_id,
+          selected_vendor_id: q?.id,
+          approved_rate: decision === 'Approved' ? Number(itemRates[r.item_id]) : undefined,
+          po_required: decision === 'Approved',
+          remarks,
+        });
+        if (res?.error && !res.success) {
+          toast.error(`${r.product_name}: ${res.error || 'Failed to save approval'}`);
+          loadPending();
+          return;
+        }
+      }
+      toast.success(`Indent ${selectedIndent.indent_number || 'PI'} ${decision === 'Approved' ? 'approved' : 'rejected'}`);
+      handleClose();
+      loadPending();
+    } catch (err: any) {
+      toast.error(err?.message || 'Error saving approval');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const filteredPending = pendingList.filter((r) => matches(r, searchPending));
+  const pendingGroups = groupRows(filteredPending);
   const filteredHistory = historyList.filter((r) => matches(r, searchHistory));
   const no = (row: any, idx: number) => row.indent_number || row.indentNo || `PI-${String(row.id || idx).padStart(4, '0')}`;
 
@@ -165,7 +240,7 @@ export default function PmsApprovalView() {
       <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)} className="w-full">
         <TabsList className="grid w-full grid-cols-2 max-w-md bg-slate-100 p-1 rounded-xl">
           <TabsTrigger value="pending" className="font-semibold rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
-            <Clock className="w-4 h-4 mr-2 text-violet-600" /> Pending Approval ({pendingList.length})
+            <Clock className="w-4 h-4 mr-2 text-violet-600" /> Pending Approval ({groupRows(pendingList).length})
           </TabsTrigger>
           <TabsTrigger value="history" className="font-semibold rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
             <FileCheck2 className="w-4 h-4 mr-2 text-purple-600" /> Approval History
@@ -193,18 +268,18 @@ export default function PmsApprovalView() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {loadingPending || filteredPending.length === 0
+                  {loadingPending || pendingGroups.length === 0
                     ? emptyRow(8, loadingPending, 'No indents pending approval.')
-                    : filteredPending.map((row, idx) => (
-                        <TableRow key={`${row.id}-${row.item_id || idx}`} className="hover:bg-slate-50/70">
+                    : pendingGroups.map((row, idx) => (
+                        <TableRow key={row.group_key} className="hover:bg-slate-50/70">
                           <TableCell className="font-semibold text-xs text-violet-700 whitespace-nowrap">{no(row, idx)}</TableCell>
                           <TableCell className="text-xs text-slate-600 whitespace-nowrap">{formatDate(row.indent_date || row.date || row.created_at)}</TableCell>
                           <TableCell className="text-xs font-medium text-slate-800">{row.project_name || '-'}</TableCell>
-                          <TableCell className="text-xs font-medium text-slate-900 max-w-[200px] truncate" title={row.product_name}>{row.product_name || '-'}</TableCell>
-                          <TableCell className="text-xs text-right font-bold text-slate-900">{row.quantity ?? '-'}</TableCell>
-                          <TableCell className="text-xs text-slate-600">{row.uom || '-'}</TableCell>
+                          <TableCell className="text-xs font-medium text-slate-900 max-w-[200px] truncate" title={row.rows.map((r: any) => r.product_name).join(', ')}>{row.rows.map((r: any) => r.product_name).join(', ') || '-'}</TableCell>
+                          <TableCell className="text-xs text-right font-bold text-slate-900">{row.rows.length > 1 ? `${row.rows.length} items` : row.quantity ?? '-'}</TableCell>
+                          <TableCell className="text-xs text-slate-600">{row.rows.length > 1 ? '-' : row.uom || '-'}</TableCell>
                           <TableCell className="text-xs text-center">
-                            <Badge variant="outline" className="text-xs bg-violet-50 text-violet-700 border-violet-200">{(row.vendors || []).length} Quotes</Badge>
+                            <Badge variant="outline" className="text-xs bg-violet-50 text-violet-700 border-violet-200">{groupVendorList(row.rows).length} Quotes</Badge>
                           </TableCell>
                           <TableCell className="text-xs text-right whitespace-nowrap">
                             <Button size="sm" onClick={() => handleOpen(row)} className="bg-violet-600 hover:bg-violet-700 text-white text-xs h-8 px-3 gap-1">
@@ -279,13 +354,87 @@ export default function PmsApprovalView() {
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-wrap justify-between gap-3 text-xs">
                 <div><span className="text-slate-500">Indent No:</span> <b>{selectedIndent.indent_number || `PI-${selectedIndent.id}`}</b></div>
                 <div><span className="text-slate-500">Project:</span> <b>{selectedIndent.project_name || '-'}</b></div>
-                <div><span className="text-slate-500">Product:</span> <b>{selectedIndent.product_name || '-'}</b></div>
-                <div><span className="text-slate-500">Qty:</span> <b className="text-blue-700">{selectedIndent.quantity} {selectedIndent.uom || ''}</b></div>
+                {groupItems.length <= 1 && <div><span className="text-slate-500">Product:</span> <b>{selectedIndent.product_name || '-'}</b></div>}
+                {groupItems.length <= 1 && <div><span className="text-slate-500">Qty:</span> <b className="text-blue-700">{selectedIndent.quantity} {selectedIndent.uom || ''}</b></div>}
                 {selectedIndent.indent_type === 'Equipment' && (
                   <div><span className="text-slate-500">Min Monthly Hours (30 days):</span> <b className="text-amber-700">{selectedIndent.min_monthly_hours || '-'}</b></div>
                 )}
               </div>
 
+              {groupItems.length > 1 && (
+                <>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Select Vendor</Label>
+                    <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                      <Table>
+                        <TableHeader className="bg-slate-100">
+                          <TableRow>
+                            <TableHead className="w-12 text-center text-xs font-bold">Pick</TableHead>
+                            <TableHead className="text-xs font-bold">Vendor</TableHead>
+                            <TableHead className="text-xs font-bold">Enquiry No</TableHead>
+                            <TableHead className="text-xs font-bold text-right">GST %</TableHead>
+                            <TableHead className="text-xs font-bold">Delivery</TableHead>
+                            <TableHead className="text-xs font-bold">Payment Terms</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {groupVendorList(groupItems).map((v: any, i: number) => {
+                            const sel = vendorIdx === i;
+                            return (
+                              <TableRow key={i} onClick={() => setVendorIdx(i)} className={cn('cursor-pointer text-xs', sel ? 'bg-violet-50 border-l-4 border-l-violet-600' : 'hover:bg-slate-50')}>
+                                <TableCell className="text-center"><input type="radio" name="gvendor" checked={sel} onChange={() => setVendorIdx(i)} className="h-4 w-4" /></TableCell>
+                                <TableCell className="font-semibold text-slate-900">{v.vendor_name}</TableCell>
+                                <TableCell className="text-slate-600">{v.enquiry_no || '-'}</TableCell>
+                                <TableCell className="text-right text-slate-600">{v.gst_percent || 0}%</TableCell>
+                                <TableCell>{v.delivery_days ? `${v.delivery_days} Days` : 'Immediate'}</TableCell>
+                                <TableCell className="text-slate-600 max-w-[280px] truncate" title={v.payment_terms}>{v.payment_terms || '-'}</TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </div>
+
+                  {decision === 'Approved' && (
+                    <div className="space-y-2">
+                      <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Approved Rates (₹) <span className="text-red-500">*</span></Label>
+                      <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                        <Table>
+                          <TableHeader className="bg-slate-100">
+                            <TableRow>
+                              <TableHead className="text-xs font-bold">Item</TableHead>
+                              <TableHead className="text-xs font-bold text-right">Qty</TableHead>
+                              <TableHead className="text-xs font-bold text-right">Quoted Rate</TableHead>
+                              <TableHead className="text-xs font-bold w-40">Approved Rate</TableHead>
+                              <TableHead className="text-xs font-bold text-right">Amount</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {groupItems.map((r: any) => {
+                              const chosen = vendorIdx !== null ? groupVendorList(groupItems)[vendorIdx] : null;
+                              const q = chosen ? quoteOf(r, chosen.vendor_name) : null;
+                              return (
+                                <TableRow key={r.item_id} className="text-xs">
+                                  <TableCell className="font-semibold text-slate-900">{r.product_name}</TableCell>
+                                  <TableCell className="text-right font-semibold text-blue-700">{r.quantity} {r.uom || ''}</TableCell>
+                                  <TableCell className="text-right text-slate-700">{q ? `₹${Number(q.rate || 0).toLocaleString('en-IN')}${q.rate_unit ? ` /${q.rate_unit}` : ''}` : '-'}</TableCell>
+                                  <TableCell>
+                                    <Input type="number" step="any" min="0" value={itemRates[r.item_id] ?? ''} onChange={(e) => setItemRates((p) => ({ ...p, [r.item_id]: e.target.value }))} placeholder="Rate" className="bg-white text-xs h-9 font-bold text-emerald-700" />
+                                  </TableCell>
+                                  <TableCell className="text-right font-semibold text-slate-800">{((Number(r.quantity) || 0) * (Number(itemRates[r.item_id]) || 0)).toLocaleString('en-IN')}</TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {groupItems.length <= 1 && (
               <div className="space-y-2">
                 <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Select Vendor</Label>
                 <div className="border border-slate-200 rounded-xl overflow-hidden">
@@ -333,6 +482,7 @@ export default function PmsApprovalView() {
                   </Table>
                 </div>
               </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 {(['Approved', 'Rejected'] as const).map((d) => (
@@ -344,7 +494,7 @@ export default function PmsApprovalView() {
                 ))}
               </div>
 
-              {decision === 'Approved' && (
+              {decision === 'Approved' && groupItems.length <= 1 && (
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-slate-700">Approved Rate (₹) <span className="text-red-500">*</span></Label>
                   <Input type="number" step="any" min="0" value={approvedRate} onChange={(e) => setApprovedRate(e.target.value)} placeholder="Enter approved rate" className="bg-white text-xs h-9 font-bold text-emerald-700" />

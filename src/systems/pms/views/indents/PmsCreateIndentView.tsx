@@ -6,6 +6,7 @@ import { getActiveProject } from '../../utils/activeProject';
 import { apiClient } from '@/lib/apiClient';
 import { ComboBox } from '@/components/ui/combobox';
 import { toast } from 'sonner';
+import { EQUIPMENT_TYPES } from '@/features/maintenancepro/machines/hooks/useMachineForm';
 import {
   Search,
   Plus,
@@ -147,6 +148,8 @@ export default function PmsCreateIndentView() {
       .catch(() => {});
   }, []);
   const [submitting, setSubmitting] = useState(false);
+  const [showEquipment, setShowEquipment] = useState(false);
+  const [showSubContractor, setShowSubContractor] = useState(false);
 
   // Store item master (+ stock) - the Product Name dropdown is linked to it and auto-fills group head, UOM, stock
   const [storeItems, setStoreItems] = useState<{ key: string; name: string; groupHead: string; uom: string; stock: number }[]>([]);
@@ -543,7 +546,7 @@ export default function PmsCreateIndentView() {
     const filledProducts = products.filter((p) => !isBlank(p));
 
     if (filledProducts.length === 0 && equipments.length === 0 && subContracts.length === 0) {
-      toast.error('At least one product, equipment or sub contractor item is required');
+      toast.error('At least one product, equipment or item is required');
       return;
     }
 
@@ -569,7 +572,7 @@ export default function PmsCreateIndentView() {
       const sc = subContracts[i];
       const missing = !sc.work_name.trim() ? 'Item' : !(Number(sc.quantity) > 0) ? 'Valid quantity' : !sc.expected_requirement_date ? 'Required date' : '';
       if (missing) {
-        toast.error(`Sub Contractor #${i + 1}: ${missing} is required`);
+        toast.error(`Item #${i + 1}: ${missing} is required`);
         return;
       }
     }
@@ -817,7 +820,34 @@ export default function PmsCreateIndentView() {
               </CardContent>
             </Card>
 
+            {/* SECTION SELECTOR: choose which section to show */}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  if (showEquipment) { setEquipments([]); setShowEquipment(false); }
+                  else { setShowEquipment(true); handleAddEquipment(); }
+                }}
+                className={cn('h-10 gap-2 text-xs font-semibold rounded-lg', showEquipment ? 'bg-amber-100 border-amber-400 text-amber-900' : 'border-amber-300 text-amber-800 bg-white hover:bg-amber-50')}
+              >
+                <Wrench className="w-4 h-4" /> Equipment
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  if (showSubContractor) { setSubContracts([]); setShowSubContractor(false); }
+                  else { setShowSubContractor(true); addSubContract(); }
+                }}
+                className={cn('h-10 gap-2 text-xs font-semibold rounded-lg', showSubContractor ? 'bg-violet-100 border-violet-400 text-violet-900' : 'border-violet-300 text-violet-800 bg-white hover:bg-violet-50')}
+              >
+                <Plus className="w-4 h-4" /> Item
+              </Button>
+            </div>
+
             {/* SECTION 3: EQUIPMENT SECTION */}
+            {(showEquipment || equipments.length > 0) && (
             <Card className="border border-amber-200/90 shadow-sm rounded-2xl bg-white overflow-hidden">
               <CardHeader className="bg-gradient-to-r from-amber-50/50 to-white border-b border-amber-100 py-4 px-6 flex flex-row items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -876,13 +906,33 @@ export default function PmsCreateIndentView() {
                           <Label className="text-[11px] font-semibold text-slate-700 uppercase tracking-wide">
                             Equipment Name <span className="text-red-500">*</span>
                           </Label>
-                          <Input
-                            value={eq.equipment_name}
-                            onChange={(e) => handleEquipmentChange(idx, 'equipment_name', e.target.value)}
-                            placeholder="e.g. Vehicles, Crane, Excavator, Dump Truck"
-                            className="bg-white h-9 text-xs border-amber-200 rounded-lg font-medium"
+                          <select
+                            value={
+                              EQUIPMENT_TYPES.some((t) => t.label === eq.equipment_name && t.value !== 'OTHER')
+                                ? eq.equipment_name
+                                : eq.equipment_name || eq.machine_id
+                                  ? 'Other'
+                                  : ''
+                            }
+                            onChange={(e) => handleEquipmentChange(idx, 'equipment_name', e.target.value === 'Other' ? ' ' : e.target.value)}
+                            className="w-full bg-white h-9 text-xs border border-amber-200 rounded-lg px-2 font-medium"
                             required
-                          />
+                          >
+                            <option value="">Select equipment type</option>
+                            {EQUIPMENT_TYPES.map((t) => (
+                              <option key={t.value} value={t.label}>
+                                {t.label}
+                              </option>
+                            ))}
+                          </select>
+                          {!EQUIPMENT_TYPES.some((t) => t.label === eq.equipment_name && t.value !== 'OTHER') && eq.equipment_name !== '' && (
+                            <Input
+                              value={eq.equipment_name.trim() === '' ? '' : eq.equipment_name}
+                              onChange={(e) => handleEquipmentChange(idx, 'equipment_name', e.target.value || ' ')}
+                              placeholder="Type equipment name"
+                              className="mt-1.5 bg-white h-9 text-xs border-amber-200 rounded-lg font-medium"
+                            />
+                          )}
                         </div>
 
                         {/* Quantity */}
@@ -993,12 +1043,14 @@ export default function PmsCreateIndentView() {
                 )}
               </CardContent>
             </Card>
+            )}
 
             {/* SECTION: SUB CONTRACTOR */}
+            {(showSubContractor || subContracts.length > 0) && (
             <Card className="border border-violet-200/90 shadow-sm rounded-2xl bg-white overflow-hidden">
               <CardHeader className="border-b border-violet-100 py-4 px-6 flex flex-row items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-violet-800 bg-violet-50 px-3 py-1.5 rounded-lg border border-violet-200">
-                  Sub Contractor Section ({subContracts.length})
+                  Item Section ({subContracts.length})
                 </span>
               </CardHeader>
               <CardContent className="p-4 sm:p-6 space-y-4">
@@ -1015,7 +1067,7 @@ export default function PmsCreateIndentView() {
                       {subContracts.length === 0 ? (
                         <TableRow>
                           <TableCell colSpan={8} className="text-center py-8 text-xs text-slate-400 italic">
-                            No sub contractor work added. Click "+ Add Sub Contractor" to request it.
+                            No item added. Click "+ Add Item" to request it.
                           </TableCell>
                         </TableRow>
                       ) : subContracts.map((sc, idx) => (
@@ -1055,10 +1107,11 @@ export default function PmsCreateIndentView() {
                   </Table>
                 </div>
                 <Button type="button" variant="outline" size="sm" onClick={addSubContract}>
-                  <Plus className="w-4 h-4 mr-1" /> Add Sub Contractor
+                  <Plus className="w-4 h-4 mr-1" /> Add Item
                 </Button>
               </CardContent>
             </Card>
+            )}
 
             {/* Bottom Actions */}
             <div className="flex items-center justify-end gap-3 pt-3">

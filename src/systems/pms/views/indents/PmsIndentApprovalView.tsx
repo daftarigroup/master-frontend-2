@@ -491,7 +491,7 @@ export default function PmsIndentApprovalView() {
 
       {/* APPROVAL DIALOG */}
       <Dialog open={!!selectedIndent} onOpenChange={(open) => !open && handleCloseModal()}>
-        <DialogContent className="w-[95vw] max-w-2xl bg-white rounded-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="w-[95vw] max-w-4xl sm:max-w-4xl bg-white rounded-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
           <DialogHeader className="border-b border-slate-100 pb-4">
             <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <FileCheck2 className="w-5 h-5 text-emerald-600" />
@@ -503,7 +503,7 @@ export default function PmsIndentApprovalView() {
           </DialogHeader>
 
           {selectedIndent && (
-            <form onSubmit={handleApprovalSubmit} className="space-y-4 pt-2">
+            <form onSubmit={handleApprovalSubmit} className="space-y-4 pt-2 min-w-0 w-full">
               {/* Read-Only Details Card */}
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3 text-xs">
                 <div className="grid grid-cols-2 gap-3">
@@ -537,7 +537,7 @@ export default function PmsIndentApprovalView() {
                   <span className="text-slate-500 font-medium">
                     Items ({selectedGroup.length}) – decision applies to all
                   </span>
-                  <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                  <div className="border border-slate-200 rounded-lg overflow-x-auto bg-white max-w-full">
                     <Table>
                       <TableHeader className="bg-slate-100">
                         <TableRow>

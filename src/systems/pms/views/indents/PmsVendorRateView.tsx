@@ -62,7 +62,43 @@ const GST_OPTIONS = ['0', '5', '12', '18', '28'];
 const PAYMENT_TERMS = ['Advance', '100% on Delivery', '7 Days Net', '15 Days Net', '30 Days Net', '45 Days Net', '60 Days Net'];
 const UNIT_OPTIONS = ['Nos', 'Kg', 'MT', 'Bags', 'Mtr', 'Rmt', 'Sqm', 'Cum', 'Ltr', 'Set', 'Box', 'Day'];
 
-const blankVendor = (): VendorQuote => ({
+// Milestone payment terms: stored as one readable text so the PO and the rest of the pipeline need no change
+const MS_PREFIX = 'Milestone: ';
+const MS_COND_SEP = ' || Conditions: ';
+const DEFAULT_MILESTONES = [
+  { percent: '90', text: 'on completion of work (excavation, laying and jointing of pipes, backfilling, disposal of surplus material)' },
+  { percent: '5', text: 'on successful hydro testing as per Irrigation Department (WRD Maharashtra) satisfaction' },
+  { percent: '5', text: 'on successful commissioning of completed work with satisfaction of WRD' },
+];
+const MS_CONDITIONS = [
+  'Retention money (security deposit) will be forfeited if the work is abandoned midway for any reason',
+  'Bill payments will be released after reconciliation of materials, with applicable deductions',
+  'GST extra at prevailing rates at the time of bills; sub-contractor must have a valid GST number and furnish a copy',
+  'Income Tax TDS will be deducted as per prevailing rates of Govt. of India at the time of actual payments',
+  'Advance payment for diesel shall be given by Pooja Construction',
+  'Monthly RA bill shall be submitted by contractor',
+];
+const clean = (t: string) => String(t || '').replace(/;/g, ',').replace(/\|\|/g, '|');
+const isMilestone = (t: string) => String(t || '').startsWith(MS_PREFIX);
+const composeMilestone = (ms: { percent: string; text: string }[], conds: string[]) =>
+  MS_PREFIX +
+  ms.map((m) => `${Number(m.percent) || 0}% ${clean(m.text)}`).join('; ') +
+  (conds.length ? MS_COND_SEP + conds.map(clean).join('; ') : '');
+const parseMilestone = (t: string) => {
+  const body = String(t || '').slice(MS_PREFIX.length);
+  const [a, b] = body.split(MS_COND_SEP);
+  const ms = (a || '')
+    .split('; ')
+    .filter(Boolean)
+    .map((x) => {
+      const m = x.match(/^(\d+(?:\.\d+)?)%\s*(.*)$/);
+      return { percent: m ? m[1] : '', text: m ? m[2] : x };
+    });
+  return { ms, conds: b ? b.split('; ').filter(Boolean) : [] };
+};
+const milestoneTotal = (t: string) => parseMilestone(t).ms.reduce((a, m) => a + (Number(m.percent) || 0), 0);
+
+const blankVendor = (unit = ''): VendorQuote => ({
   vendor_name: '',
   rate: '',
   gst_percent: '18',
@@ -70,11 +106,497 @@ const blankVendor = (): VendorQuote => ({
   delivery_days: '',
   enquiry_no: '',
   enquiry_date: '',
-  rate_unit: '',
+  rate_unit: unit,
   whatsapp: '',
   email: '',
   make: '',
 });
+
+function RateForm({ row, draft, onChange, vendorMaster, items }: { row: any; draft: any; onChange: (d: any) => void; vendorMaster: any[]; items?: any[] }) {
+  const isEquipment = row.indent_type === 'Equipment';
+  // Equipment and sub contractor work are quoted by contractors (contractor master), not material vendors
+  const isContractorQuote = isEquipment || row.indent_type === 'SubContractor';
+  const defaultUnit = isEquipment ? '' : row.uom || '';
+  const unitOptions = [...new Set([row.uom, ...UNIT_OPTIONS].filter(Boolean))] as string[];
+  const blank = (): any => ({
+    ...blankVendor(defaultUnit),
+    ...(items ? { rates: Object.fromEntries(items.map((it) => [it.item_id, { rate: '', rate_unit: it.uom || '' }])) } : {}),
+  });
+  const setItemRate = (vIdx: number, itemId: any, patch: any) =>
+    setVendors((prev) => {
+      const updated = [...prev] as any[];
+      const rates = { ...(updated[vIdx].rates || {}) };
+      rates[itemId] = { ...(rates[itemId] || {}), ...patch };
+      updated[vIdx] = { ...updated[vIdx], rates };
+      return updated;
+    });
+  const set = (p: any) => onChange({ ...draft, ...p });
+  const setVendors = (fn: (prev: VendorQuote[]) => VendorQuote[]) => set({ vendors: fn(draft.vendors) });
+
+  const handleAddVendor = () => {
+    if (draft.vendors.length >= 3) {
+      toast.warning('Maximum 3 vendors allowed for rate comparison');
+      return;
+    }
+    setVendors((prev) => [...prev, blank()]);
+  };
+
+  const handleVendorTypeChange = (type: 'Regular' | 'Multiple') => {
+    const next = type === 'Regular' ? draft.vendors.slice(0, 1) : [...draft.vendors];
+    while (type === 'Multiple' && next.length < 2) next.push(blank());
+    set({ vendorType: type, vendors: next });
+  };
+
+  // Picking a vendor from the master fills their contact details and default payment term
+  const handleVendorNameChange = (index: number, name: string) => {
+    const match = vendorMaster.find((m) => (m.vendor_name || '').toLowerCase() === name.trim().toLowerCase());
+    setVendors((prev) => {
+      const updated = [...prev];
+      updated[index] = {
+        ...updated[index],
+        vendor_name: name,
+        ...(match
+          ? {
+              email: updated[index].email || match.email || '',
+              whatsapp: updated[index].whatsapp || String(match.phone || '').replace(/\D/g, '').slice(-10),
+              payment_terms: updated[index].payment_terms || match.payment_term || '',
+            }
+          : {}),
+      };
+      return updated;
+    });
+  };
+
+  const handleRemoveVendor = (index: number) => {
+    if (draft.vendors.length <= 1) {
+      toast.warning('At least one vendor rate is required');
+      return;
+    }
+    setVendors((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleVendorChange = (index: number, field: keyof VendorQuote, value: any) => {
+    setVendors((prev) => {
+      const updated = [...prev];
+      updated[index] = { ...updated[index], [field]: value };
+      return updated;
+    });
+  };
+
+  // The file is uploaded on submit; only its URL is saved with the vendor quote
+  const handleFileUpload = (index: number, file: File | null) => {
+    if (!file) return;
+    setVendors((prev) => {
+      const updated = [...prev];
+      updated[index] = { ...updated[index], quotation_file: file, quotation_filename: file.name };
+      return updated;
+    });
+    toast.success(`Attached "${file.name}" for Vendor #${index + 1}`);
+  };
+
+  return (
+    <div className="space-y-5">
+      {isEquipment && (
+        <div className="space-y-1 max-w-xs">
+          <Label className="text-xs font-medium text-slate-600">Minimum Monthly Hours (30 days) *</Label>
+          <input
+            type="number"
+            min="1"
+            step="any"
+            value={draft.minMonthlyHours}
+            onChange={(e) => set({ minMonthlyHours: e.target.value })}
+            placeholder="e.g. 200"
+            className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
+          />
+        </div>
+      )}
+
+      {/* Vendor type, product code, comparison sheet */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="space-y-1">
+          <Label className="text-xs font-medium text-slate-600">Vendor Type</Label>
+          <select
+            value={draft.vendorType}
+            onChange={(e) => handleVendorTypeChange(e.target.value as any)}
+            className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
+          >
+            <option value="Regular">Regular Vendor</option>
+            <option value="Multiple">Multiple Vendor</option>
+          </select>
+        </div>
+        {!items && (
+        <div className="space-y-1">
+          <Label className="text-xs font-medium text-slate-600">Product Code (Optional)</Label>
+          <Input
+            value={draft.productCode}
+            onChange={(e) => set({ productCode: e.target.value })}
+            placeholder="Enter product code"
+            className="bg-white text-xs h-9"
+          />
+        </div>
+        )}
+        {draft.vendorType === 'Multiple' && (
+          <div className="space-y-1">
+            <Label className="text-xs font-medium text-slate-600">Comparison Sheet (Optional)</Label>
+            <Input
+              type="file"
+              onChange={(e) => set({ comparisonFile: e.target.files?.[0] || null })}
+              className="bg-white text-xs h-9 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-sky-50 file:text-sky-700"
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Repeating Vendor Entry Rows */}
+      <div className="space-y-4">
+        <div className="flex justify-between items-center">
+          <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+            Supplier Quotes ({draft.vendors.length}/3)
+          </Label>
+          {draft.vendorType === 'Multiple' && draft.vendors.length < 3 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleAddVendor}
+              className="text-xs font-semibold border-sky-300 text-sky-700 hover:bg-sky-50 h-8 gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Another Vendor Quote
+            </Button>
+          )}
+        </div>
+
+        {draft.vendors.map((vendor, idx) => (
+          <div
+            key={idx}
+            className="p-4 border border-slate-200 rounded-xl bg-gradient-to-b from-white to-slate-50/50 space-y-3 relative shadow-sm"
+          >
+            <div className="flex justify-between items-center border-b border-slate-100 pb-2">
+              <div className="flex items-center gap-2">
+                <Badge className="bg-sky-900 text-white font-bold text-xs px-2.5 py-0.5">
+                  Vendor Quote #{idx + 1}
+                </Badge>
+                {vendor.vendor_name && (
+                  <span className="text-xs font-semibold text-slate-700">{vendor.vendor_name}</span>
+                )}
+              </div>
+              {draft.vendorType === 'Multiple' && draft.vendors.length > 2 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleRemoveVendor(idx)}
+                  className="text-red-500 hover:text-red-700 hover:bg-red-50 h-7 px-2 text-xs gap-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Remove
+                </Button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {/* Vendor Name (from vendor master, free text allowed) */}
+              <div className="space-y-1 md:col-span-2">
+                <Label className="text-xs font-medium text-slate-600">
+                  {isContractorQuote ? 'Contractor Name' : 'Vendor Name'} <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  list={isContractorQuote ? 'pms-contractor-master' : 'pms-vendor-master'}
+                  value={vendor.vendor_name}
+                  onChange={(e) => handleVendorNameChange(idx, e.target.value)}
+                  placeholder={isContractorQuote ? 'Select or type contractor' : 'Select or type vendor'}
+                  className="bg-white text-xs h-9"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs font-medium text-slate-600">
+                  Enquiry No
+                </Label>
+                <Input
+                  value={vendor.enquiry_no}
+                  readOnly
+                  placeholder="Auto-generated on save"
+                  className="bg-slate-100 text-slate-500 text-xs h-9 cursor-not-allowed"
+                />
+              </div>
+
+              {items ? (
+                <div className="md:col-span-3 space-y-2">
+                  <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    Item-wise Rates <span className="text-red-500">*</span>
+                  </Label>
+                  <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                    <div className="grid grid-cols-12 gap-2 bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-700">
+                      <div className="col-span-4">Item</div>
+                      <div className="col-span-2">Qty</div>
+                      <div className="col-span-2">Rate (₹)</div>
+                      <div className="col-span-2">Unit</div>
+                      <div className="col-span-2 text-right">Amount (₹)</div>
+                    </div>
+                    {items.map((it) => {
+                      const rr = (vendor as any).rates?.[it.item_id] || { rate: '', rate_unit: it.uom || '' };
+                      return (
+                        <div key={it.item_id} className="grid grid-cols-12 gap-2 items-center px-3 py-2 border-t border-slate-100">
+                          <div className="col-span-4 text-xs font-semibold text-slate-900">{it.product_name || 'Item'}</div>
+                          <div className="col-span-2 text-xs font-semibold text-blue-700">{it.quantity} {it.uom || ''}</div>
+                          <Input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={rr.rate}
+                            onChange={(e) => setItemRate(idx, it.item_id, { rate: e.target.value })}
+                            placeholder="Rate"
+                            className="col-span-2 bg-white text-xs h-9"
+                          />
+                          <select
+                            value={rr.rate_unit}
+                            onChange={(e) => setItemRate(idx, it.item_id, { rate_unit: e.target.value })}
+                            className="col-span-2 h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
+                          >
+                            {[...new Set([it.uom, ...UNIT_OPTIONS].filter(Boolean))].map((u: any) => (
+                              <option key={u} value={u}>{u}</option>
+                            ))}
+                          </select>
+                          <div className="col-span-2 text-right text-xs font-semibold text-slate-700">
+                            {((Number(it.quantity) || 0) * (Number(rr.rate) || 0)).toLocaleString('en-IN')}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <>
+              <div className="space-y-1 md:col-span-2">
+                <Label className="text-xs font-medium text-slate-600">
+                  {isEquipment ? 'Rate (₹)' : `Rate per ${vendor.rate_unit || row.uom || 'Unit'} (₹)`} <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={vendor.rate}
+                  onChange={(e) => handleVendorChange(idx, 'rate', e.target.value)}
+                  placeholder="Enter rate"
+                  className="bg-white text-xs h-9"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs font-medium text-slate-600">Amount (₹, excl. GST)</Label>
+                <Input
+                  value={((Number(row.quantity) || 0) * (Number(vendor.rate) || 0)).toLocaleString('en-IN')}
+                  readOnly
+                  className="bg-slate-100 text-slate-500 text-xs h-9"
+                />
+              </div>
+
+                </>
+              )}
+
+              <div className="space-y-1">
+                <Label className="text-xs font-medium text-slate-600">Enquiry Date</Label>
+                <Input
+                  type="date"
+                  value={vendor.enquiry_date}
+                  onChange={(e) => handleVendorChange(idx, 'enquiry_date', e.target.value)}
+                  className="bg-white text-xs h-9"
+                />
+              </div>
+
+{!isEquipment && !items && (
+              <div className="space-y-1">
+                <Label className="text-xs font-medium text-slate-600">Unit</Label>
+                <select
+                  value={vendor.rate_unit}
+                  onChange={(e) => handleVendorChange(idx, 'rate_unit', e.target.value)}
+                  className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
+                >
+                  <option value="">Select Unit</option>
+                  {unitOptions.map((u) => (
+                    <option key={u} value={u}>{u}</option>
+                  ))}
+                </select>
+              </div>
+)}
+
+              <div className="space-y-1">
+                <Label className="text-xs font-medium text-slate-600">GST %</Label>
+                <select
+                  value={String(vendor.gst_percent)}
+                  onChange={(e) => handleVendorChange(idx, 'gst_percent', e.target.value)}
+                  className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
+                >
+                  {GST_OPTIONS.map((g) => (
+                    <option key={g} value={g}>{g}%</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1 md:col-span-2">
+                <Label className="text-xs font-medium text-slate-600">
+                  Payment Term <span className="text-red-500">*</span>
+                </Label>
+                <select
+                  value={isMilestone(vendor.payment_terms) ? 'MILESTONE' : vendor.payment_terms}
+                  onChange={(e) =>
+                    handleVendorChange(
+                      idx,
+                      'payment_terms',
+                      e.target.value === 'MILESTONE' ? composeMilestone(DEFAULT_MILESTONES, MS_CONDITIONS) : e.target.value
+                    )
+                  }
+                  className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
+                >
+                  <option value="">Select payment term</option>
+                  <option value="MILESTONE">Milestone Payment</option>
+                  {[...new Set([...PAYMENT_TERMS, vendor.payment_terms].filter((t) => t && !isMilestone(t)))].map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+
+              {isMilestone(vendor.payment_terms) &&
+                (() => {
+                  const { ms, conds } = parseMilestone(vendor.payment_terms);
+                  const total = ms.reduce((a, m) => a + (Number(m.percent) || 0), 0);
+                  const apply = (nm: typeof ms, nc: string[]) => handleVendorChange(idx, 'payment_terms', composeMilestone(nm, nc));
+                  const allConds = [...new Set([...MS_CONDITIONS.map(clean), ...conds])];
+                  return (
+                    <div className="md:col-span-3 border border-slate-200 rounded-lg bg-white p-3 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Milestone Payments</Label>
+                        <span className={cn('text-xs font-bold', total === 100 ? 'text-emerald-600' : 'text-red-600')}>
+                          Total: {total}% {total === 100 ? '✓' : '(must be 100%)'}
+                        </span>
+                      </div>
+                      {ms.map((m, mi) => (
+                        <div key={mi} className="grid grid-cols-12 gap-2 items-center">
+                          <div className="col-span-2 flex items-center gap-1">
+                            <Input
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="any"
+                              value={m.percent}
+                              onChange={(e) => apply(ms.map((x, k) => (k === mi ? { ...x, percent: e.target.value } : x)), conds)}
+                              className="bg-white text-xs h-9"
+                            />
+                            <span className="text-xs text-slate-500">%</span>
+                          </div>
+                          <Input
+                            value={m.text}
+                            onChange={(e) => apply(ms.map((x, k) => (k === mi ? { ...x, text: e.target.value } : x)), conds)}
+                            placeholder="Payable when (e.g. on completion of work)"
+                            className="col-span-9 bg-white text-xs h-9"
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={ms.length <= 1}
+                            onClick={() => apply(ms.filter((_, k) => k !== mi), conds)}
+                            className="col-span-1 text-red-500 hover:bg-red-50 h-8 px-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      ))}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => apply([...ms, { percent: '', text: '' }], conds)}
+                        className="text-xs h-8 gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add Milestone
+                      </Button>
+                      <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                        <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Conditions</Label>
+                        {allConds.map((c) => (
+                          <label key={c} className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={conds.map(clean).includes(c)}
+                              onChange={(e) => apply(ms, e.target.checked ? [...conds, c] : conds.filter((x) => clean(x) !== c))}
+                              className="mt-0.5"
+                            />
+                            <span>{c}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+              <div className="space-y-1">
+                <Label className="text-xs font-medium text-slate-600">WhatsApp</Label>
+                <Input
+                  value={vendor.whatsapp}
+                  maxLength={10}
+                  onChange={(e) => handleVendorChange(idx, 'whatsapp', e.target.value.replace(/\D/g, ''))}
+                  placeholder="WhatsApp no."
+                  className="bg-white text-xs h-9"
+                />
+              </div>
+
+              <div className="space-y-1 md:col-span-2">
+                <Label className="text-xs font-medium text-slate-600">Email ID</Label>
+                <Input
+                  type="email"
+                  value={vendor.email}
+                  onChange={(e) => handleVendorChange(idx, 'email', e.target.value)}
+                  placeholder="Email"
+                  className="bg-white text-xs h-9"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs font-medium text-slate-600">Delivery Time (Days)</Label>
+                <Input
+                  type="number"
+                  value={vendor.delivery_days}
+                  onChange={(e) => handleVendorChange(idx, 'delivery_days', e.target.value)}
+                  placeholder="Days"
+                  className="bg-white text-xs h-9"
+                />
+              </div>
+
+              <div className="space-y-1 md:col-span-2">
+                <Label className="text-xs font-medium text-slate-600">Make</Label>
+                <Input
+                  value={vendor.make}
+                  onChange={(e) => handleVendorChange(idx, 'make', e.target.value)}
+                  placeholder="Make"
+                  className="bg-white text-xs h-9"
+                />
+              </div>
+
+              {/* File Attachment */}
+              <div className="space-y-1 md:col-span-3">
+                <Label className="text-xs font-medium text-slate-600">Quotation Document (PDF / Scan)</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="file"
+                    onChange={(e) => handleFileUpload(idx, e.target.files?.[0] || null)}
+                    className="bg-white text-xs h-9 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-sky-50 file:text-sky-700"
+                  />
+                  {vendor.quotation_filename && (
+                    <Badge variant="secondary" className="text-[11px] truncate max-w-[200px]">
+                      {vendor.quotation_filename}
+                    </Badge>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function PmsVendorRateView() {
   const [activeTab, setActiveTab] = useState<'pending' | 'history'>('pending');
@@ -96,17 +618,42 @@ export default function PmsVendorRateView() {
   const [submitting, setSubmitting] = useState(false);
 
   // Up to 3 vendor quotes
-  const [vendors, setVendors] = useState<VendorQuote[]>([blankVendor()]);
-  const [vendorType, setVendorType] = useState<'Regular' | 'Multiple'>('Regular');
-  const [productCode, setProductCode] = useState('');
-  const [minMonthlyHours, setMinMonthlyHours] = useState('');
-  const [comparisonFile, setComparisonFile] = useState<File | null>(null);
   const [vendorMaster, setVendorMaster] = useState<any[]>([]);
+  const [contractorMaster, setContractorMaster] = useState<any[]>([]);
+
+  useEffect(() => {
+    apiClient
+      .get('/store/entity/contractor_details', { params: { order: 'contractor_name.asc', limit: 'all' } })
+      .then((res: any) => {
+        const all: any[] = Array.isArray(res) ? res : res?.data || [];
+        const seen = new Set<string>();
+        const list: any[] = [];
+        all.forEach((c) => {
+          const k = String(c.contractor_name || '').trim().toLowerCase();
+          if (!k || seen.has(k)) return;
+          seen.add(k);
+          list.push({ id: c.id, vendor_name: c.contractor_name, email: c.contractor_email, phone: c.phone });
+        });
+        setContractorMaster(list);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     apiClient
       .get('/store/entity/vendors', { params: { order: 'vendor_name.asc', limit: 'all' } })
-      .then((res: any) => setVendorMaster(Array.isArray(res) ? res : res?.data || []))
+      .then((res: any) => {
+        const all: any[] = Array.isArray(res) ? res : res?.data || [];
+        const seen = new Set<string>();
+        setVendorMaster(
+          all.filter((v) => {
+            const k = String(v.vendor_name || '').trim().toLowerCase();
+            if (!k || seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          })
+        );
+      })
       .catch(() => {});
   }, []);
 
@@ -204,7 +751,7 @@ export default function PmsVendorRateView() {
   const groupRows = (rows: any[]) => {
     const map = new Map<string, any>();
     rows.forEach((r, i) => {
-      const type = r.indent_type === 'Equipment' ? 'Equipment' : 'Product';
+      const type = r.indent_type === 'Equipment' ? 'Equipment' : r.indent_type === 'SubContractor' ? 'SubContractor' : 'Product';
       const key = `${r.id ?? r.indent_id ?? i}|${type}`;
       if (!map.has(key)) map.set(key, { ...r, group_key: key, group_type: type, rows: [] });
       map.get(key).rows.push(r);
@@ -219,12 +766,13 @@ export default function PmsVendorRateView() {
         ? existing.map((v: any) => ({
             ...blankVendor(),
             ...v,
+            rate_unit: v.rate_unit || (row.indent_type === 'Equipment' ? '' : row.uom || ''),
             rate: Number(v.rate) > 0 ? v.rate : '',
             gst_percent: String(v.gst_percent ?? '18'),
             delivery_days: v.delivery_days ?? '',
             enquiry_date: v.enquiry_date ? String(v.enquiry_date).slice(0, 10) : '',
           }))
-        : [blankVendor()],
+        : [blankVendor(row.indent_type === 'Equipment' ? '' : row.uom || '')],
       vendorType: (row.vendor_type as any) || (existing && existing.length > 1 ? 'Multiple' : 'Regular'),
       productCode: row.product_code || '',
       minMonthlyHours: row.min_monthly_hours ? String(row.min_monthly_hours) : '',
@@ -232,97 +780,60 @@ export default function PmsVendorRateView() {
     };
   };
 
-  const snapshotDraft = () => ({ vendors, vendorType, productCode, minMonthlyHours, comparisonFile });
+  // Several product items share one set of vendor details; only rate and unit differ per item
+  const isGroupMode = (rows: any[]) => rows.length > 1 && rows[0]?.indent_type !== 'Equipment';
 
-  const applyDraft = (d: any) => {
-    setVendors(d.vendors);
-    setVendorType(d.vendorType);
-    setProductCode(d.productCode);
-    setMinMonthlyHours(d.minMonthlyHours);
-    setComparisonFile(d.comparisonFile);
+  const draftFromGroup = (rows: any[]) => {
+    const per = rows.map((r) => draftFromRow(r));
+    const count = Math.max(...per.map((d) => d.vendors.length), 1);
+    const vendors = Array.from({ length: count }, (_, i) => {
+      const base = per.find((d) => d.vendors[i])?.vendors[i] || blankVendor();
+      const rates: Record<string, any> = {};
+      rows.forEach((r, k) => {
+        const v = per[k].vendors[i];
+        rates[r.item_id] = { rate: v?.rate ?? '', rate_unit: v?.rate_unit || r.uom || '' };
+      });
+      return { ...base, rates };
+    });
+    const codes: Record<string, string> = {};
+    rows.forEach((r, k) => (codes[r.item_id] = per[k].productCode));
+    return { ...per[0], vendors, codes };
+  };
+
+  // Turns the shared draft back into one draft per item (what the API expects)
+  const itemDraftsFromGroup = (rows: any[], g: any) => {
+    const out: Record<string, any> = {};
+    rows.forEach((r) => {
+      out[r.item_id] = {
+        ...g,
+        productCode: g.codes?.[r.item_id] || '',
+        vendors: g.vendors.map((v: any) => {
+          const { rates, ...rest } = v;
+          return { ...rest, rate: rates?.[r.item_id]?.rate ?? '', rate_unit: rates?.[r.item_id]?.rate_unit || r.uom || '' };
+        }),
+      };
+    });
+    return out;
   };
 
   const handleOpenRateModal = (group: any) => {
+    const init: Record<string, any> = {};
+    if (isGroupMode(group.rows)) init.__group = draftFromGroup(group.rows);
+    else
+      group.rows.forEach((r: any) => {
+        init[r.item_id] = draftFromRow(r);
+      });
     setSelectedGroup(group.rows);
-    setDrafts({});
+    setDrafts(init);
     setSelectedIndent(group.rows[0]);
-    applyDraft(draftFromRow(group.rows[0]));
   };
 
-  const handleSwitchItem = (row: any) => {
-    if (!selectedIndent || row.item_id === selectedIndent.item_id) return;
-    const next = { ...drafts, [selectedIndent.item_id]: snapshotDraft() };
-    setDrafts(next);
-    setSelectedIndent(row);
-    applyDraft(next[row.item_id] || draftFromRow(row));
-  };
+  const handleSwitchItem = (row: any) => setSelectedIndent(row);
 
   const handleCloseModal = () => {
     setSelectedIndent(null);
     setSelectedGroup([]);
     setDrafts({});
-  };
-
-  const handleAddVendor = () => {
-    if (vendors.length >= 3) {
-      toast.warning('Maximum 3 vendors allowed for rate comparison');
-      return;
-    }
-    setVendors((prev) => [...prev, blankVendor()]);
-  };
-
-  const handleVendorTypeChange = (type: 'Regular' | 'Multiple') => {
-    setVendorType(type);
-    setVendors((prev) => {
-      if (type === 'Regular') return prev.slice(0, 1);
-      const next = [...prev];
-      while (next.length < 2) next.push(blankVendor());
-      return next;
-    });
-  };
-
-  // Picking a vendor from the master fills their contact details and default payment term
-  const handleVendorNameChange = (index: number, name: string) => {
-    const match = vendorMaster.find((m) => (m.vendor_name || '').toLowerCase() === name.trim().toLowerCase());
-    setVendors((prev) => {
-      const updated = [...prev];
-      updated[index] = {
-        ...updated[index],
-        vendor_name: name,
-        ...(match
-          ? {
-              email: updated[index].email || match.email || '',
-              whatsapp: updated[index].whatsapp || String(match.phone || '').replace(/\D/g, '').slice(-10),
-              payment_terms: updated[index].payment_terms || match.payment_term || '',
-            }
-          : {}),
-      };
-      return updated;
-    });
-  };
-
-  const handleRemoveVendor = (index: number) => {
-    if (vendors.length <= 1) {
-      toast.warning('At least one vendor rate is required');
-      return;
-    }
-    setVendors((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const handleVendorChange = (index: number, field: keyof VendorQuote, value: any) => {
-    setVendors((prev) => {
-      const updated = [...prev];
-      updated[index] = { ...updated[index], [field]: value };
-      return updated;
-    });
-  };
-
-  // The file is uploaded on submit; only its URL is saved with the vendor quote
-  const handleFileUpload = (index: number, file: File | null) => {
-    if (!file) return;
-    handleVendorChange(index, 'quotation_file', file);
-    handleVendorChange(index, 'quotation_filename', file.name);
-    toast.success(`Attached "${file.name}" for Vendor #${index + 1}`);
   };
 
   const validateDraft = (d: any, row: any): string | null => {
@@ -331,6 +842,8 @@ export default function PmsVendorRateView() {
       if (!v.vendor_name.trim()) return `Vendor #${i + 1}: Name is required`;
       if (!(Number(v.rate) > 0)) return `Vendor #${i + 1}: Rate is required`;
       if (!v.payment_terms) return `Vendor #${i + 1}: Payment term is required`;
+      if (isMilestone(v.payment_terms) && Math.round(milestoneTotal(v.payment_terms) * 100) !== 10000)
+        return `Vendor #${i + 1}: Milestone payments must total 100%`;
       if (v.whatsapp && v.whatsapp.length !== 10) return `Vendor #${i + 1}: WhatsApp number must be 10 digits`;
     }
     if (d.vendorType === 'Multiple' && d.vendors.length < 2) return 'Multiple vendor type needs at least 2 vendors';
@@ -343,7 +856,7 @@ export default function PmsVendorRateView() {
     e.preventDefault();
     if (!selectedIndent) return;
 
-    const all = { ...drafts, [selectedIndent.item_id]: snapshotDraft() };
+    const all = isGroupMode(selectedGroup) ? itemDraftsFromGroup(selectedGroup, drafts.__group) : drafts;
 
     // Every item of the indent must have its rate before saving
     for (const row of selectedGroup) {
@@ -351,9 +864,7 @@ export default function PmsVendorRateView() {
       const err = validateDraft(d, row);
       if (err) {
         toast.error(`${row.product_name || 'Item'}: ${err}`);
-        setDrafts(all);
         setSelectedIndent(row);
-        applyDraft(d);
         return;
       }
     }
@@ -395,7 +906,7 @@ export default function PmsVendorRateView() {
             quotation_filename: v.quotation_filename,
             enquiry_no: v.enquiry_no,
             enquiry_date: v.enquiry_date || null,
-            rate_unit: v.rate_unit,
+            rate_unit: isEquipment ? '' : v.rate_unit,
             whatsapp: v.whatsapp,
             email: v.email,
             make: v.make,
@@ -555,7 +1066,7 @@ export default function PmsVendorRateView() {
                             </TableCell>
                             <TableCell className="text-xs whitespace-nowrap">
                               <Badge variant="outline" className={cn('text-[11px]', isEq ? 'border-orange-300 text-orange-700 bg-orange-50' : 'border-sky-300 text-sky-700 bg-sky-50')}>
-                                {isEq ? 'Equipment' : 'Product'}
+                                {isEq ? 'Equipment' : group.group_type === 'SubContractor' ? 'Item' : 'Product'}
                               </Badge>
                             </TableCell>
                             <TableCell className="text-xs font-medium text-slate-900 max-w-[260px] truncate" title={group.rows.map((r: any) => r.product_name).join(', ')}>
@@ -724,6 +1235,8 @@ export default function PmsVendorRateView() {
                   <span className="text-slate-500 font-medium">Project:</span>{' '}
                   <span className="font-semibold text-slate-800">{selectedIndent.project_name || '-'}</span>
                 </div>
+                {!isGroupMode(selectedGroup) && (
+                <>
                 <div>
                   <span className="text-slate-500 font-medium">Product / Item:</span>{' '}
                   <span className="font-bold text-slate-900">{selectedIndent.product_name || '-'}</span>
@@ -734,9 +1247,11 @@ export default function PmsVendorRateView() {
                     {selectedIndent.quantity} {selectedIndent.uom || ''}
                   </span>
                 </div>
+                </>
+                )}
               </div>
 
-              {selectedGroup.length > 1 && (
+              {selectedGroup.length > 1 && selectedIndent.indent_type === 'Equipment' && (
                 <div className="space-y-1.5">
                   <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                     Items in this indent ({selectedGroup.length}) – enter rates for each
@@ -744,7 +1259,7 @@ export default function PmsVendorRateView() {
                   <div className="flex flex-wrap gap-2">
                     {selectedGroup.map((r) => {
                       const active = r.item_id === selectedIndent.item_id;
-                      const d = active ? snapshotDraft() : drafts[r.item_id];
+                      const d = drafts[r.item_id];
                       const done = d && !validateDraft(d, r);
                       return (
                         <button
@@ -765,276 +1280,43 @@ export default function PmsVendorRateView() {
                 </div>
               )}
 
+              <datalist id="pms-contractor-master">
+                {contractorMaster.map((m) => (
+                  <option key={m.id} value={m.vendor_name} />
+                ))}
+              </datalist>
+
               <datalist id="pms-vendor-master">
                 {vendorMaster.map((m) => (
                   <option key={m.id} value={m.vendor_name} />
                 ))}
               </datalist>
 
-              {selectedIndent.indent_type === 'Equipment' && (
-                <div className="space-y-1 max-w-xs">
-                  <Label className="text-xs font-medium text-slate-600">Minimum Monthly Hours (30 days) *</Label>
-                  <input
-                    type="number"
-                    min="1"
-                    step="any"
-                    value={minMonthlyHours}
-                    onChange={(e) => setMinMonthlyHours(e.target.value)}
-                    placeholder="e.g. 200"
-                    className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
-                  />
-                </div>
-              )}
-
-              {/* Vendor type, product code, comparison sheet */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-xs font-medium text-slate-600">Vendor Type</Label>
-                  <select
-                    value={vendorType}
-                    onChange={(e) => handleVendorTypeChange(e.target.value as any)}
-                    className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
-                  >
-                    <option value="Regular">Regular Vendor</option>
-                    <option value="Multiple">Multiple Vendor</option>
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs font-medium text-slate-600">Product Code (Optional)</Label>
-                  <Input
-                    value={productCode}
-                    onChange={(e) => setProductCode(e.target.value)}
-                    placeholder="Enter product code"
-                    className="bg-white text-xs h-9"
-                  />
-                </div>
-                {vendorType === 'Multiple' && (
-                  <div className="space-y-1">
-                    <Label className="text-xs font-medium text-slate-600">Comparison Sheet (Optional)</Label>
-                    <Input
-                      type="file"
-                      onChange={(e) => setComparisonFile(e.target.files?.[0] || null)}
-                      className="bg-white text-xs h-9 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-sky-50 file:text-sky-700"
+              {isGroupMode(selectedGroup) ? (
+                drafts.__group && (
+                  <div className="space-y-3">
+                    <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                      Items in this indent ({selectedGroup.length}) – enter rate for each item
+                    </Label>
+                    <RateForm
+                      row={selectedGroup[0]}
+                      items={selectedGroup}
+                      draft={drafts.__group}
+                      onChange={(d) => setDrafts({ __group: d })}
+                      vendorMaster={selectedIndent.indent_type === 'Equipment' || selectedIndent.indent_type === 'SubContractor' ? contractorMaster : vendorMaster}
                     />
                   </div>
-                )}
-              </div>
-
-              {/* Repeating Vendor Entry Rows */}
-              <div className="space-y-4">
-                <div className="flex justify-between items-center">
-                  <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    Supplier Quotes ({vendors.length}/3)
-                  </Label>
-                  {vendorType === 'Multiple' && vendors.length < 3 && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleAddVendor}
-                      className="text-xs font-semibold border-sky-300 text-sky-700 hover:bg-sky-50 h-8 gap-1"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Add Another Vendor Quote
-                    </Button>
-                  )}
-                </div>
-
-                {vendors.map((vendor, idx) => (
-                  <div
-                    key={idx}
-                    className="p-4 border border-slate-200 rounded-xl bg-gradient-to-b from-white to-slate-50/50 space-y-3 relative shadow-sm"
-                  >
-                    <div className="flex justify-between items-center border-b border-slate-100 pb-2">
-                      <div className="flex items-center gap-2">
-                        <Badge className="bg-sky-900 text-white font-bold text-xs px-2.5 py-0.5">
-                          Vendor Quote #{idx + 1}
-                        </Badge>
-                        {vendor.vendor_name && (
-                          <span className="text-xs font-semibold text-slate-700">{vendor.vendor_name}</span>
-                        )}
-                      </div>
-                      {vendorType === 'Multiple' && vendors.length > 2 && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleRemoveVendor(idx)}
-                          className="text-red-500 hover:text-red-700 hover:bg-red-50 h-7 px-2 text-xs gap-1"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> Remove
-                        </Button>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      {/* Vendor Name (from vendor master, free text allowed) */}
-                      <div className="space-y-1 md:col-span-2">
-                        <Label className="text-xs font-medium text-slate-600">
-                          Vendor Name <span className="text-red-500">*</span>
-                        </Label>
-                        <Input
-                          list="pms-vendor-master"
-                          value={vendor.vendor_name}
-                          onChange={(e) => handleVendorNameChange(idx, e.target.value)}
-                          placeholder="Select or type vendor"
-                          className="bg-white text-xs h-9"
-                          required
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <Label className="text-xs font-medium text-slate-600">
-                          Enquiry No
-                        </Label>
-                        <Input
-                          value={vendor.enquiry_no}
-                          readOnly
-                          placeholder="Auto-generated on save"
-                          className="bg-slate-100 text-slate-500 text-xs h-9 cursor-not-allowed"
-                        />
-                      </div>
-
-                      <div className="space-y-1 md:col-span-2">
-                        <Label className="text-xs font-medium text-slate-600">
-                          Rate per {vendor.rate_unit || selectedIndent.uom || 'Unit'} (₹) <span className="text-red-500">*</span>
-                        </Label>
-                        <Input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={vendor.rate}
-                          onChange={(e) => handleVendorChange(idx, 'rate', e.target.value)}
-                          placeholder="Enter rate"
-                          className="bg-white text-xs h-9"
-                          required
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <Label className="text-xs font-medium text-slate-600">Amount (₹, excl. GST)</Label>
-                        <Input
-                          value={((Number(selectedIndent.quantity) || 0) * (Number(vendor.rate) || 0)).toLocaleString('en-IN')}
-                          readOnly
-                          className="bg-slate-100 text-slate-500 text-xs h-9"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <Label className="text-xs font-medium text-slate-600">Enquiry Date</Label>
-                        <Input
-                          type="date"
-                          value={vendor.enquiry_date}
-                          onChange={(e) => handleVendorChange(idx, 'enquiry_date', e.target.value)}
-                          className="bg-white text-xs h-9"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <Label className="text-xs font-medium text-slate-600">Unit</Label>
-                        <select
-                          value={vendor.rate_unit}
-                          onChange={(e) => handleVendorChange(idx, 'rate_unit', e.target.value)}
-                          className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
-                        >
-                          <option value="">Select Unit</option>
-                          {UNIT_OPTIONS.map((u) => (
-                            <option key={u} value={u}>{u}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="space-y-1">
-                        <Label className="text-xs font-medium text-slate-600">GST %</Label>
-                        <select
-                          value={String(vendor.gst_percent)}
-                          onChange={(e) => handleVendorChange(idx, 'gst_percent', e.target.value)}
-                          className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
-                        >
-                          {GST_OPTIONS.map((g) => (
-                            <option key={g} value={g}>{g}%</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="space-y-1 md:col-span-2">
-                        <Label className="text-xs font-medium text-slate-600">
-                          Payment Term <span className="text-red-500">*</span>
-                        </Label>
-                        <select
-                          value={vendor.payment_terms}
-                          onChange={(e) => handleVendorChange(idx, 'payment_terms', e.target.value)}
-                          className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
-                        >
-                          <option value="">Select payment term</option>
-                          {[...new Set([...PAYMENT_TERMS, vendor.payment_terms].filter(Boolean))].map((t) => (
-                            <option key={t} value={t}>{t}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="space-y-1">
-                        <Label className="text-xs font-medium text-slate-600">WhatsApp</Label>
-                        <Input
-                          value={vendor.whatsapp}
-                          maxLength={10}
-                          onChange={(e) => handleVendorChange(idx, 'whatsapp', e.target.value.replace(/\D/g, ''))}
-                          placeholder="WhatsApp no."
-                          className="bg-white text-xs h-9"
-                        />
-                      </div>
-
-                      <div className="space-y-1 md:col-span-2">
-                        <Label className="text-xs font-medium text-slate-600">Email ID</Label>
-                        <Input
-                          type="email"
-                          value={vendor.email}
-                          onChange={(e) => handleVendorChange(idx, 'email', e.target.value)}
-                          placeholder="Email"
-                          className="bg-white text-xs h-9"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <Label className="text-xs font-medium text-slate-600">Delivery Time (Days)</Label>
-                        <Input
-                          type="number"
-                          value={vendor.delivery_days}
-                          onChange={(e) => handleVendorChange(idx, 'delivery_days', e.target.value)}
-                          placeholder="Days"
-                          className="bg-white text-xs h-9"
-                        />
-                      </div>
-
-                      <div className="space-y-1 md:col-span-2">
-                        <Label className="text-xs font-medium text-slate-600">Make</Label>
-                        <Input
-                          value={vendor.make}
-                          onChange={(e) => handleVendorChange(idx, 'make', e.target.value)}
-                          placeholder="Make"
-                          className="bg-white text-xs h-9"
-                        />
-                      </div>
-
-                      {/* File Attachment */}
-                      <div className="space-y-1 md:col-span-3">
-                        <Label className="text-xs font-medium text-slate-600">Quotation Document (PDF / Scan)</Label>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="file"
-                            onChange={(e) => handleFileUpload(idx, e.target.files?.[0] || null)}
-                            className="bg-white text-xs h-9 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-sky-50 file:text-sky-700"
-                          />
-                          {vendor.quotation_filename && (
-                            <Badge variant="secondary" className="text-[11px] truncate max-w-[200px]">
-                              {vendor.quotation_filename}
-                            </Badge>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                )
+              ) : (
+                drafts[selectedIndent.item_id] && (
+                  <RateForm
+                    row={selectedIndent}
+                    draft={drafts[selectedIndent.item_id]}
+                    onChange={(d) => setDrafts((p) => ({ ...p, [selectedIndent.item_id]: d }))}
+                    vendorMaster={selectedIndent.indent_type === 'Equipment' || selectedIndent.indent_type === 'SubContractor' ? contractorMaster : vendorMaster}
+                  />
+                )
+              )}
 
               <DialogFooter className="pt-3 border-t border-slate-100">
                 <Button type="button" variant="outline" onClick={handleCloseModal} disabled={submitting}>

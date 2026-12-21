@@ -405,6 +405,7 @@ export default function ViewDesign() {
           renderRow={renderRow}
           renderCard={renderCard}
           minWidth="1550px"
+          stickyColumns={3}
           totalRow={totalRow}
         />
       </div>
