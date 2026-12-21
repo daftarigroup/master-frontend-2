@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { pmsApi } from '../services/pmsApiClient';
 import { pmsApi as pmsGeneric } from '../services/pmsApi';
 import { formatDateForInput } from './pmsHelpers';
+import { withBackFillingValues } from './backFillingCalc';
 import { track, syncFail, externalize } from './pmsSync';
 
 // Minor creations still in flight: the server rejects data for a minor it does not have yet
@@ -399,7 +400,7 @@ export const saveReqMaterial = (indent: any): any => {
 
 // --- Execution DPR Operations ---
 export const getExecutions = (): any[] => {
-  return getFromStorage(STORAGE_KEYS.EXECUTIONS) || [];
+  return withBackFillingValues(getFromStorage(STORAGE_KEYS.EXECUTIONS) || []);
 };
 
 export const saveExecutions = (data: any[]): void => saveToStorage(STORAGE_KEYS.EXECUTIONS, data);

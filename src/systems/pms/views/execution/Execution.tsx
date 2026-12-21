@@ -87,7 +87,9 @@ export default function Execution({ isOpen, onClose, project, designRow, onSaved
     if (!isOpen || !project || !designRow || !backFilling) return;
     const projectEntries = getExecutions().filter(e => e.projectNo === project.serialNo);
     const val = computeBackFillingValue(projectEntries, {
+      projectNo: project.serialNo,
       serialNo: designRow.__serialNo,
+      alignment: designRow.alignment,
       execution: values,
       design: { cuttingLevel: designRow.cuttingLevel },
       isHardRock,

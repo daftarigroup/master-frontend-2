@@ -12,37 +12,56 @@ const MURUM_THICKNESS = 0.3;
 // Back Filling Value = (Soft Strata Qty + Hard Strata Qty) - Murum Bedding Qty - Pipe Area x Length.
 // Uses the same per-row rules as the Excavation & Murum page: every quantity depends on the row
 // above (by Serial No), so the new entry is slotted among the project's saved entries first.
-// `entries` are the project's saved executions; `current` is the entry being filled in.
-export const computeBackFillingValue = (entries, current) => {
-  const others = entries.filter(e => e.serialNo !== current.serialNo && e.id !== current.id);
-  const list = [...others, current].sort((a, b) => (a.serialNo ?? 0) - (b.serialNo ?? 0));
-  const diffMap = buildChainageDiffMap(list, e => e.execution?.chainage, e => e.id ?? 'current');
-
-  let prev = null;
-  let result = null;
-  list.forEach(entry => {
-    const key = entry.id ?? 'current';
-    const length = diffMap.get(key) ?? 0;
-    const pipeDia = num(entry.execution?.pipeDia);
-    const depthOfEx = num(entry.execution?.elevation) - num(entry.design?.cuttingLevel);
-    const hardRock = entry.isHardRock ? num(entry.hardRockValue) : 0;
-    const softRock = depthOfEx - hardRock;
-    const width = round2(1.5 * (pipeDia / 1000) + 0.3);
-    const area = round2(softRock * width);
-    const area2 = round2(hardRock * width);
-    const murumArea = width * MURUM_THICKNESS * 1.1;
-
-    const meanArea = (area + (prev ? prev.area : 0)) / 2;
-    const meanArea2 = (area2 + (prev ? prev.area2 : 0)) / 2;
-    const softQty = round2(meanArea * length);
-    const hardQty = round2(meanArea2 * length);
-    const murumQty = length * ((murumArea + (prev ? prev.murumArea : 0)) / 2);
-    const pipeAreaQty = (Math.PI / 4) * Math.pow(pipeDia / 1000, 2) * length;
-
-    if (entry === current) {
-      result = softQty + hardQty - murumQty - pipeAreaQty;
-    }
-    prev = { area, area2, murumArea };
+// Returns the value for every entry, keyed by the entry object. A row only depends on rows of its own
+// alignment, so a row whose predecessor is not saved yet never picks up another alignment's chainage.
+const computeValues = (entries) => {
+  const groups = new Map();
+  [...entries].sort((a, b) => (a.serialNo ?? 0) - (b.serialNo ?? 0)).forEach(entry => {
+    const key = `${entry.projectNo ?? ''}|${String(entry.alignment ?? '').trim().toUpperCase()}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(entry);
   });
-  return result;
+
+  const values = new Map();
+  groups.forEach(list => {
+    const diffMap = buildChainageDiffMap(list, e => e.execution?.chainage, e => e);
+    let prev = null;
+    list.forEach(entry => {
+      const length = diffMap.get(entry) ?? 0;
+      const pipeDia = num(entry.execution?.pipeDia);
+      const depthOfEx = num(entry.execution?.elevation) - num(entry.design?.cuttingLevel);
+      const hardRock = entry.isHardRock ? num(entry.hardRockValue) : 0;
+      const softRock = depthOfEx - hardRock;
+      const width = round2(1.5 * (pipeDia / 1000) + 0.3);
+      const area = round2(softRock * width);
+      const area2 = round2(hardRock * width);
+      const murumArea = width * MURUM_THICKNESS * 1.1;
+
+      const meanArea = (area + (prev ? prev.area : 0)) / 2;
+      const meanArea2 = (area2 + (prev ? prev.area2 : 0)) / 2;
+      const softQty = round2(meanArea * length);
+      const hardQty = round2(meanArea2 * length);
+      const murumQty = length * ((murumArea + (prev ? prev.murumArea : 0)) / 2);
+      const pipeAreaQty = (Math.PI / 4) * Math.pow(pipeDia / 1000, 2) * length;
+
+      values.set(entry, softQty + hardQty - murumQty - pipeAreaQty);
+      prev = { area, area2, murumArea };
+    });
+  });
+  return values;
+};
+
+// Value for the entry being filled in: `entries` are the project's saved executions, `current` is the
+// new one, slotted among them by Serial No.
+export const computeBackFillingValue = (entries, current) => {
+  const others = entries.filter(e => e.serialNo !== current.serialNo && (!current.id || e.id !== current.id));
+  const row = { ...current, projectNo: current.projectNo ?? others[0]?.projectNo };
+  return computeValues([...others, row]).get(row) ?? null;
+};
+
+// The saved value goes stale when a row above is saved, edited or deleted later, so it is recomputed
+// from the current rows on every read.
+export const withBackFillingValues = (entries) => {
+  const values = computeValues(entries);
+  return entries.map(e => (e.backFilling ? { ...e, backFillingValue: values.get(e).toFixed(3) } : e));
 };
