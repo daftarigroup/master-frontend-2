@@ -507,13 +507,14 @@ export default function MurumDetails() {
       </div>
 
       {/* Main Content - DataTable matching ExecutionDetails exactly */}
-      <div className="flex-1 min-h-0 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col mx-2 sm:mx-0">
+      <div className="flex-none h-[calc(100vh-140px)] min-h-[420px] bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col mx-2 sm:mx-0">
         <DataTable
           headers={TABLE_HEADERS}
           data={displayedRows}
           renderRow={renderRow}
           renderCard={renderCard}
           minWidth="2000px"
+          stickyColumns={3}
           totalRow={totalRow}
         />
       </div>

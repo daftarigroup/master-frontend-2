@@ -450,7 +450,9 @@ const DataTable: React.FC<DataTableProps> = ({
                   const filteredChildren = visibleIndices.map((i, vi) => {
                     const cell: any = rawChildren[i];
                     if (!stickyColumns || vi >= stickyColumns || !React.isValidElement(cell)) return cell;
-                    return React.cloneElement(cell, { style: { ...((cell.props as any).style || {}), ...frozenStyle(vi, 5, '#ffffff') } });
+                    // A cell with its own colour keeps it; the rest need white so scrolled cells don't show through
+                    const bg = /(^|\s)bg-/.test((cell.props as any).className || '') ? undefined : '#ffffff';
+                    return React.cloneElement(cell, { style: { ...((cell.props as any).style || {}), ...frozenStyle(vi, 5, bg) } });
                   });
                   return React.cloneElement(rowElement as React.ReactElement<any>, { key: rowElement.key || index }, filteredChildren);
                 }

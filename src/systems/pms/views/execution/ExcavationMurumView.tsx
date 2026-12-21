@@ -264,13 +264,14 @@ export default function ExcavationMurum() {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 min-h-0 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col mx-2 sm:mx-0">
+      <div className="flex-none h-[calc(100vh-140px)] min-h-[420px] bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col mx-2 sm:mx-0">
         <DataTable
           headers={TABLE_HEADERS}
           data={filteredRows}
           renderRow={renderRow}
           renderCard={renderCard}
           minWidth="2200px"
+          stickyColumns={2}
           totalRow={totalRow}
         />
       </div>

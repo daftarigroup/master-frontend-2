@@ -188,10 +188,10 @@ export default function BackFillingReport() {
       <td className="px-4 py-3 text-center text-xs font-semibold whitespace-nowrap">
         {row.hasBackFilling ? (
           <span className="text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded">
-            {row.backFillingValue}
+            {row.backFillingValue === 'True' ? '✔' : row.backFillingValue}
           </span>
         ) : (
-          <span className="text-red-500 font-normal">False</span>
+          <span className="text-red-500 font-normal">✘</span>
         )}
       </td>
     </tr>
@@ -205,7 +205,7 @@ export default function BackFillingReport() {
       <div className="flex items-center justify-between pb-1.5 border-b border-gray-100">
         <span className="font-bold text-indigo-600 text-sm">#{row.serialNo}</span>
         <span className="font-medium text-sky-700 text-xs">
-          {row.backFillingValue}
+          {row.backFillingValue === 'True' ? '✔' : row.backFillingValue}
         </span>
       </div>
 
@@ -224,7 +224,7 @@ export default function BackFillingReport() {
         </div>
         <div>
           <span className="text-[10px] uppercase font-bold text-gray-400 block">Back Filling</span>
-          <span className="font-medium text-sky-700">{row.backFillingValue}</span>
+          <span className="font-medium text-sky-700">{row.backFillingValue === 'True' ? '✔' : row.backFillingValue}</span>
         </div>
       </div>
     </div>

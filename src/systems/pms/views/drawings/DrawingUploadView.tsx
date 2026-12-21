@@ -535,7 +535,7 @@ export default function DrawingUpload() {
   };
 
   const tableHeaders = [
-    "Action", "Project No", "Project Name", "Contractor Name", "Project Location",
+    "Action", "Project No", "Project Name", "Project Location",
     "Sub Contractor(s)", "Drawing Status", "Minors & Design"
   ];
 
@@ -563,7 +563,6 @@ export default function DrawingUpload() {
           {item.serialNo}
         </td>
         <td className="px-4 py-3 text-center text-[13px] text-gray-900 font-medium">{item.projectName}</td>
-        <td className="px-4 py-3 text-center text-[13px] text-gray-700 whitespace-nowrap">{item.contractorName || '-'}</td>
         <td className="px-4 py-3 text-center text-[13px] text-gray-600 whitespace-nowrap">{item.projectLocation || '-'}</td>
         <td className="px-4 py-3 text-center whitespace-nowrap">
           {subContractors.length > 0 ? (
@@ -652,10 +651,6 @@ export default function DrawingUpload() {
               <span className="text-gray-700">{item.agreementNumber}</span>
             </div>
           )}
-          <div className="flex justify-between">
-            <span className="text-gray-500">Contractor:</span>
-            <span className="text-gray-700">{item.contractorName}</span>
-          </div>
           {subContractors.length > 0 && (
             <div className="flex justify-between">
               <span className="text-gray-500">Sub Contractor:</span>

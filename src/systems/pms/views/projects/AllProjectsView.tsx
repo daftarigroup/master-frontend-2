@@ -129,24 +129,6 @@ export default function AllProject() {
       ),
     },
     {
-      accessorKey: 'contractorName',
-      header: () => <div className="text-center font-bold">Contractor Name</div>,
-      cell: ({ row }) => (
-        <span className="text-center text-[11px] text-gray-700 whitespace-nowrap block">
-          {row.original.contractorName}
-        </span>
-      ),
-    },
-    {
-      accessorKey: 'contractorPhone',
-      header: () => <div className="text-center font-bold">Contractor Phone No</div>,
-      cell: ({ row }) => (
-        <span className="text-center text-[11px] text-gray-600 whitespace-nowrap block">
-          {row.original.contractorPhone}
-        </span>
-      ),
-    },
-    {
       accessorKey: 'projectLocation',
       header: () => <div className="text-center font-bold">Project Location</div>,
       cell: ({ row }) => (
@@ -189,17 +171,6 @@ export default function AllProject() {
         <div>
           <span className="text-[9px] text-indigo-500 uppercase tracking-widest leading-none block mb-1">{item.serialNo}</span>
           <h4 className="text-sm text-gray-900 leading-tight font-medium">{item.projectName}</h4>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2 text-[10px]">
-        <div>
-          <p className="text-gray-400 uppercase tracking-tighter text-[8px]">Contractor</p>
-          <p className="text-gray-700 truncate leading-tight">{item.contractorName}</p>
-        </div>
-        <div>
-          <p className="text-gray-400 uppercase tracking-tighter text-[8px]">Phone</p>
-          <p className="text-gray-700 truncate leading-tight">{item.contractorPhone}</p>
         </div>
       </div>
 

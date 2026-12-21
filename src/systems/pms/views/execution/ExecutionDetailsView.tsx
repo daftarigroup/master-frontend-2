@@ -54,7 +54,7 @@ const formatSubmissionDateTime = (entry) => {
 // True/False badge for the three stage checkboxes and the combined Status column
 const BoolBadge = ({ value }) => (
   <span className={value ? 'text-emerald-700 font-semibold' : 'text-red-600 font-semibold'}>
-    {value ? 'True' : 'False'}
+    {value ? '✔' : '✘'}
   </span>
 );
 
@@ -324,10 +324,10 @@ export default function ExecutionDetails() {
       <td className="px-4 py-2.5 text-center text-[11px] whitespace-nowrap">
         {entry.backFilling !== false ? (
           <span className="text-emerald-700 font-semibold">
-            {entry.backFillingValue ? `True (${entry.backFillingValue})` : 'True'}
+            {entry.backFillingValue ? `✔ (${entry.backFillingValue})` : '✔'}
           </span>
         ) : (
-          <span className="text-red-600 font-semibold">False</span>
+          <span className="text-red-600 font-semibold">✘</span>
         )}
       </td>
       <td className="px-4 py-2.5 text-center text-[11px] whitespace-nowrap">
@@ -582,13 +582,14 @@ export default function ExecutionDetails() {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 min-h-0 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col mx-2 sm:mx-0">
+      <div className="flex-none h-[calc(100vh-140px)] min-h-[420px] bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col mx-2 sm:mx-0">
         <DataTable
           headers={tableHeaders}
           data={filteredEntries}
           renderRow={renderRow}
           renderCard={renderCard}
           minWidth="1600px"
+          stickyColumns={4}
           totalRow={totalRow}
         />
       </div>

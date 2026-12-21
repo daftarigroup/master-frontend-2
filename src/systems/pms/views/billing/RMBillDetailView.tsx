@@ -286,7 +286,7 @@ export default function RMBillDetail() {
                     );
                   })}
                   <td className="px-4 py-2.5 text-center text-[11px] whitespace-nowrap font-semibold text-indigo-700">
-                    {bfVal || '-'}
+                    {bfVal === 'True' ? '✔' : bfVal || '-'}
                   </td>
                   {uniquePipeDias.map(dia => {
                     const isMatch = String(entry.billed?.pipeDia) === String(dia);
