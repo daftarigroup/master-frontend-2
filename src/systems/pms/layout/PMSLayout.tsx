@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Building2, ChevronRight, FolderTree, ArrowLeft } from 'lucide-react';
 import { PMSProvider, usePMS } from '../context/PMSContext';
+import { BudgetProvider } from '../context/BudgetContext';
 import { migrateLocalStorageToPMS } from '../utils/localStorageMigrator';
 import '../utils/legacyData';
 import { loadAll, hasLoaded, lastLoadedAt } from '../utils/pmsLoader';
@@ -29,6 +30,7 @@ const PAGE_RULES: [RegExp, string | string[]][] = [
   [/^\/pms\/(billing\/department)/, 'pmsBilling'],
   [/^\/pms\/(billing\/subcontractor)/, 'pmsSubBilling'],
   [/^\/pms\/(billing\/equipment)/, ['pmsBilling', 'pmsSubBilling']],
+  [/^\/pms\/budget/, ['pmsBilling', 'pmsSubBilling']],
   [/^\/pms\/(documentation)/, 'pmsDocuments'],
   [/^\/pms\/(share-logs)/, 'pmsShareLogs'],
 ];
@@ -126,19 +128,21 @@ export const PMSLayout: React.FC = () => {
 
   return (
     <PMSProvider>
-      <div className="space-y-4 w-full">
-        <PMSHeader />
-        <ViewOnlyGuard locked={gateKeys.length > 0 && !may('EDIT')}>
-          {phase === 'ready' && (<><LegacyRecoveryBanner /><Outlet /></>)}
-          {phase === 'loading' && <div className="p-8 text-center text-sm text-muted-foreground">Loading project data…</div>}
-          {phase === 'error' && (
-            <div className="p-8 text-center space-y-3">
-              <p className="text-sm text-red-600">Could not load project data from the server ({loadError}).</p>
-              <Button variant="outline" size="sm" onClick={load}>Try again</Button>
-            </div>
-          )}
-        </ViewOnlyGuard>
-      </div>
+      <BudgetProvider>
+        <div className="space-y-4 w-full">
+          <PMSHeader />
+          <ViewOnlyGuard locked={gateKeys.length > 0 && !may('EDIT')}>
+            {phase === 'ready' && (<><LegacyRecoveryBanner /><Outlet /></>)}
+            {phase === 'loading' && <div className="p-8 text-center text-sm text-muted-foreground">Loading project data…</div>}
+            {phase === 'error' && (
+              <div className="p-8 text-center space-y-3">
+                <p className="text-sm text-red-600">Could not load project data from the server ({loadError}).</p>
+                <Button variant="outline" size="sm" onClick={load}>Try again</Button>
+              </div>
+            )}
+          </ViewOnlyGuard>
+        </div>
+      </BudgetProvider>
     </PMSProvider>
   );
 };

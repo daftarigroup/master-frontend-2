@@ -449,6 +449,9 @@ export const NAV_CONFIG: SystemNavConfig[] = [
         title: '',
         items: [
           { name: 'All Projects', path: '/pms/projects', icon: Building2 },
+          { name: 'Dashboard', path: '/pms/budget/dashboard', icon: LayoutDashboard, gateKey: 'pmsBilling', parent: 'Budget' },
+          { name: 'Budget Issue', path: '/pms/budget/issue', icon: PlusCircle, gateKey: 'pmsBilling', parent: 'Budget' },
+          { name: 'Budget Tracking', path: '/pms/budget/tracking', icon: BarChart, gateKey: 'pmsBilling', parent: 'Budget' },
           { name: 'Create Indent', path: '/pms/indents/create', icon: PlusCircle, gateKey: 'pmsCreateIndent', parent: 'Contracts' },
           { name: 'Indent Approval', path: '/pms/indents/approve', icon: CheckSquare, gateKey: 'pmsIndentApproval', parent: 'Contracts' },
           { name: 'Vendor Rate Update', path: '/pms/indents/vendor-rates', icon: UserCog, gateKey: 'pmsVendorRate', parent: 'Contracts' },
