@@ -112,6 +112,39 @@ const blankVendor = (unit = ''): VendorQuote => ({
   make: '',
 });
 
+// Equipment is split into one line per unit: lines of the same equipment and area are one row in the quantity picker
+const equipmentKey = (r: any) => `${r.product_name}|${r.area_of_use || ''}`;
+const isOwnFleet = (it: any) => !!it.machine_id && it.approved_vendor_name === 'Own Fleet';
+
+// Indent qty (fixed), who already has how much, and what is still open, per equipment
+function equipmentSummary(rows: any[]) {
+  const all = (rows[0]?.items || []).filter(
+    (it: any) => it.indent_type === 'Equipment' && it.indent_status === 'Approved' && !isOwnFleet(it)
+  );
+  const map = new Map<string, any>();
+  rows.forEach((r) => {
+    const key = equipmentKey(r);
+    if (!map.has(key)) map.set(key, { key, product_name: r.product_name, area_of_use: r.area_of_use, uom: r.uom, lines: [], total: 0, taken: {} });
+    map.get(key).lines.push(r);
+  });
+  const open = new Set(rows.map((r) => r.item_id));
+  all.forEach((it: any) => {
+    const t = map.get(equipmentKey(it));
+    if (!t) return;
+    const qty = Number(it.quantity) || 0;
+    t.total += qty;
+    if (open.has(it.id)) return;
+    const who =
+      it.approval_status === 'Rejected'
+        ? 'Rejected'
+        : it.approval_status === 'Approved'
+          ? it.approved_vendor_name
+          : `${(it.vendors || []).map((v: any) => v.vendor_name).join(' / ')} (approval pending)`;
+    t.taken[who] = (t.taken[who] || 0) + qty;
+  });
+  return Array.from(map.values());
+}
+
 function RateForm({ row, draft, onChange, vendorMaster, items }: { row: any; draft: any; onChange: (d: any) => void; vendorMaster: any[]; items?: any[] }) {
   const isEquipment = row.indent_type === 'Equipment';
   // Equipment and sub contractor work are quoted by contractors (contractor master), not material vendors
@@ -349,6 +382,9 @@ function RateForm({ row, draft, onChange, vendorMaster, items }: { row: any; dra
                             placeholder="Rate"
                             className="col-span-2 bg-white text-xs h-9"
                           />
+                          {isEquipment ? (
+                            <div className="col-span-2 text-xs text-slate-600">{it.uom || 'Nos'}</div>
+                          ) : (
                           <select
                             value={rr.rate_unit}
                             onChange={(e) => setItemRate(idx, it.item_id, { rate_unit: e.target.value })}
@@ -358,6 +394,7 @@ function RateForm({ row, draft, onChange, vendorMaster, items }: { row: any; dra
                               <option key={u} value={u}>{u}</option>
                             ))}
                           </select>
+                          )}
                           <div className="col-span-2 text-right text-xs font-semibold text-slate-700">
                             {((Number(it.quantity) || 0) * (Number(rr.rate) || 0)).toLocaleString('en-IN')}
                           </div>
@@ -616,6 +653,8 @@ export default function PmsVendorRateView() {
   // Per-item rate drafts, keyed by item_id
   const [drafts, setDrafts] = useState<Record<string, any>>({});
   const [submitting, setSubmitting] = useState(false);
+  // Equipment only: how many units of each equipment this vendor will supply
+  const [take, setTake] = useState<Record<string, number>>({});
 
   // Up to 3 vendor quotes
   const [vendorMaster, setVendorMaster] = useState<any[]>([]);
@@ -809,7 +848,8 @@ export default function PmsVendorRateView() {
         productCode: g.codes?.[r.item_id] || '',
         vendors: g.vendors.map((v: any) => {
           const { rates, ...rest } = v;
-          return { ...rest, rate: rates?.[r.item_id]?.rate ?? '', rate_unit: rates?.[r.item_id]?.rate_unit || r.uom || '' };
+          const own = rates?.[r.rate_key ?? r.item_id];
+          return { ...rest, rate: own?.rate ?? '', rate_unit: own?.rate_unit || r.uom || '' };
         }),
       };
     });
@@ -818,22 +858,23 @@ export default function PmsVendorRateView() {
 
   const handleOpenRateModal = (group: any) => {
     const init: Record<string, any> = {};
-    if (isGroupMode(group.rows)) init.__group = draftFromGroup(group.rows);
+    if (group.group_type === 'Equipment') init.__group = { ...draftFromRow(group.rows[0]), vendors: [blankVendor()] };
+    else if (isGroupMode(group.rows)) init.__group = draftFromGroup(group.rows);
     else
       group.rows.forEach((r: any) => {
         init[r.item_id] = draftFromRow(r);
       });
     setSelectedGroup(group.rows);
     setDrafts(init);
+    setTake({});
     setSelectedIndent(group.rows[0]);
   };
-
-  const handleSwitchItem = (row: any) => setSelectedIndent(row);
 
   const handleCloseModal = () => {
     setSelectedIndent(null);
     setSelectedGroup([]);
     setDrafts({});
+    setTake({});
   };
 
   const validateDraft = (d: any, row: any): string | null => {
@@ -856,10 +897,19 @@ export default function PmsVendorRateView() {
     e.preventDefault();
     if (!selectedIndent) return;
 
-    const all = isGroupMode(selectedGroup) ? itemDraftsFromGroup(selectedGroup, drafts.__group) : drafts;
+    const isEquipmentIndent = selectedIndent.indent_type === 'Equipment';
+    // Equipment: only the units this vendor supplies are saved, the rest stay pending for the next vendor
+    const rows = isEquipmentIndent
+      ? equipmentSummary(selectedGroup).flatMap((t) => t.lines.slice(0, take[t.key] || 0).map((l: any) => ({ ...l, rate_key: t.key })))
+      : selectedGroup;
+    if (rows.length === 0) {
+      toast.error('Enter the quantity this vendor will supply');
+      return;
+    }
+    const all = isEquipmentIndent || isGroupMode(rows) ? itemDraftsFromGroup(rows, drafts.__group) : drafts;
 
-    // Every item of the indent must have its rate before saving
-    for (const row of selectedGroup) {
+    // Every item being saved must have its rate
+    for (const row of rows) {
       const d = all[row.item_id] || draftFromRow(row);
       const err = validateDraft(d, row);
       if (err) {
@@ -871,8 +921,10 @@ export default function PmsVendorRateView() {
 
     setSubmitting(true);
     const id = selectedIndent.id || selectedIndent.indent_id;
+    // One enquiry number per vendor, even when several equipment lines are saved
+    const enquiryNos: Record<string, string> = {};
     try {
-      for (const row of selectedGroup) {
+      for (const row of rows) {
         const d = all[row.item_id] || draftFromRow(row);
         const isEquipment = row.indent_type === 'Equipment';
 
@@ -904,7 +956,7 @@ export default function PmsVendorRateView() {
             delivery_days: Number(v.delivery_days) || 0,
             quotation_url: quotationUrls[i],
             quotation_filename: v.quotation_filename,
-            enquiry_no: v.enquiry_no,
+            enquiry_no: v.enquiry_no || enquiryNos[v.vendor_name.trim()],
             enquiry_date: v.enquiry_date || null,
             rate_unit: isEquipment ? '' : v.rate_unit,
             whatsapp: v.whatsapp,
@@ -915,8 +967,13 @@ export default function PmsVendorRateView() {
 
         if (res?.error && !res.success) {
           toast.error(`${row.product_name || 'Item'}: ${res.error || 'Failed to save vendor rates'}`);
+          if (isEquipmentIndent) handleCloseModal();
           loadPending();
           return;
+        }
+        if (isEquipmentIndent) {
+          const saved = res?.data?.items || res?.items || [];
+          saved.find((it: any) => it.id === row.item_id)?.vendors?.forEach((v: any) => (enquiryNos[v.vendor_name] = v.enquiry_no));
         }
       }
 
@@ -925,6 +982,11 @@ export default function PmsVendorRateView() {
       loadPending();
     } catch (err: any) {
       toast.error(err?.message || 'Error updating vendor rates');
+      // some lines may already be saved: reload so the remaining quantity is correct
+      if (isEquipmentIndent) {
+        handleCloseModal();
+        loadPending();
+      }
     } finally {
       setSubmitting(false);
     }
@@ -1070,7 +1132,9 @@ export default function PmsVendorRateView() {
                               </Badge>
                             </TableCell>
                             <TableCell className="text-xs font-medium text-slate-900 max-w-[260px] truncate" title={group.rows.map((r: any) => r.product_name).join(', ')}>
-                              {group.rows.length} item{group.rows.length > 1 ? 's' : ''}: {group.rows.map((r: any) => r.product_name).join(', ')}
+                              {isEq
+                                ? equipmentSummary(group.rows).map((t) => `${t.product_name}: ${t.lines.length} of ${t.total} left`).join(', ')
+                                : `${group.rows.length} item${group.rows.length > 1 ? 's' : ''}: ${group.rows.map((r: any) => r.product_name).join(', ')}`}
                             </TableCell>
                             <TableCell className="text-xs text-slate-600 whitespace-nowrap">
                               {formatDate(row.expected_date)}
@@ -1235,7 +1299,7 @@ export default function PmsVendorRateView() {
                   <span className="text-slate-500 font-medium">Project:</span>{' '}
                   <span className="font-semibold text-slate-800">{selectedIndent.project_name || '-'}</span>
                 </div>
-                {!isGroupMode(selectedGroup) && (
+                {!isGroupMode(selectedGroup) && selectedIndent.indent_type !== 'Equipment' && (
                 <>
                 <div>
                   <span className="text-slate-500 font-medium">Product / Item:</span>{' '}
@@ -1251,31 +1315,46 @@ export default function PmsVendorRateView() {
                 )}
               </div>
 
-              {selectedGroup.length > 1 && selectedIndent.indent_type === 'Equipment' && (
+              {selectedIndent.indent_type === 'Equipment' && (
                 <div className="space-y-1.5">
                   <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    Items in this indent ({selectedGroup.length}) – enter rates for each
+                    How many will this vendor supply?
                   </Label>
-                  <div className="flex flex-wrap gap-2">
-                    {selectedGroup.map((r) => {
-                      const active = r.item_id === selectedIndent.item_id;
-                      const d = drafts[r.item_id];
-                      const done = d && !validateDraft(d, r);
-                      return (
-                        <button
-                          type="button"
-                          key={r.item_id}
-                          onClick={() => handleSwitchItem(r)}
-                          className={cn(
-                            'px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors',
-                            active ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                          )}
-                        >
-                          {done && <CheckCircle2 className={cn('w-3.5 h-3.5', active ? 'text-white' : 'text-emerald-600')} />}
-                          {r.product_name || 'Item'} · {r.quantity} {r.uom || ''}
-                        </button>
-                      );
-                    })}
+                  <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                    <div className="grid grid-cols-12 gap-2 bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-700">
+                      <div className="col-span-3">Equipment</div>
+                      <div className="col-span-1">Indent</div>
+                      <div className="col-span-4">Already given</div>
+                      <div className="col-span-2">Remaining</div>
+                      <div className="col-span-2">This vendor</div>
+                    </div>
+                    {equipmentSummary(selectedGroup).map((t) => (
+                      <div key={t.key} className="grid grid-cols-12 gap-2 items-center px-3 py-2 border-t border-slate-100 text-xs">
+                        <div className="col-span-3 font-semibold text-slate-900">
+                          {t.product_name}
+                          {t.area_of_use && <div className="font-normal text-slate-500">{t.area_of_use}</div>}
+                        </div>
+                        <div className="col-span-1 font-semibold text-slate-700">{t.total}</div>
+                        <div className="col-span-4 text-slate-600">
+                          {Object.entries(t.taken).map(([who, qty]: any) => <div key={who}>{who}: {qty}</div>)}
+                          {Object.keys(t.taken).length === 0 && '-'}
+                        </div>
+                        <div className="col-span-2 font-bold text-blue-700">{t.lines.length}</div>
+                        <Input
+                          type="number"
+                          min="0"
+                          max={t.lines.length}
+                          step="1"
+                          value={take[t.key] || ''}
+                          onChange={(e) => {
+                            const n = Math.min(Math.max(Math.floor(Number(e.target.value)) || 0, 0), t.lines.length);
+                            setTake((p) => ({ ...p, [t.key]: n }));
+                          }}
+                          placeholder="0"
+                          className="col-span-2 bg-white text-xs h-9"
+                        />
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
@@ -1292,7 +1371,19 @@ export default function PmsVendorRateView() {
                 ))}
               </datalist>
 
-              {isGroupMode(selectedGroup) ? (
+              {selectedIndent.indent_type === 'Equipment' ? (
+                drafts.__group && equipmentSummary(selectedGroup).some((t) => take[t.key] > 0) && (
+                  <RateForm
+                    row={selectedGroup[0]}
+                    items={equipmentSummary(selectedGroup)
+                      .filter((t) => take[t.key] > 0)
+                      .map((t) => ({ item_id: t.key, product_name: t.product_name, quantity: take[t.key], uom: t.uom }))}
+                    draft={drafts.__group}
+                    onChange={(d) => setDrafts({ __group: d })}
+                    vendorMaster={contractorMaster}
+                  />
+                )
+              ) : isGroupMode(selectedGroup) ? (
                 drafts.__group && (
                   <div className="space-y-3">
                     <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">

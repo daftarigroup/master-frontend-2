@@ -1,10 +1,12 @@
 // @ts-nocheck
 // Hired equipment billing: pay max(actual runtime hours, minimum monthly hours) x rate per hour, per calendar month.
-// Actual hours come from the machine's daily logs in the Assets module.
+// Actual hours come from the machine's APPROVED work logs (Assets > Work Logs) in that month. Logs that are pending,
+// rejected or still open are left out and reported as warnings rather than quietly dropped.
 import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { RefreshCw, Calculator, FileText, Trash2 } from 'lucide-react';
+import { RefreshCw, Calculator, FileText, Trash2, AlertTriangle, Eye } from 'lucide-react';
 import { pmsApi } from '../../services/pmsApi';
+import EquipmentBillDocument from './EquipmentBillDocument';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -30,6 +32,7 @@ export default function EquipmentBillingView() {
   const [remarks, setRemarks] = useState('');
   const [preview, setPreview] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
+  const [openBillId, setOpenBillId] = useState<number | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -85,6 +88,7 @@ export default function EquipmentBillingView() {
       setSel(null);
       await load();
       setTab('history');
+      if (res?.data?.id) setOpenBillId(res.data.id);
     } catch (e: any) {
       toast.error(e?.message || 'Could not generate the bill');
     } finally {
@@ -109,7 +113,7 @@ export default function EquipmentBillingView() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-lg font-bold text-slate-900">Equipment Billing</h1>
-          <p className="text-xs text-slate-500">Hired equipment is paid for the higher of actual runtime hours (machine logs) and the minimum monthly hours.</p>
+          <p className="text-xs text-slate-500">Hired equipment is paid for the higher of actual runtime hours (approved work logs) and the minimum monthly hours.</p>
         </div>
         <Button variant="outline" size="sm" onClick={load} disabled={loading} className="h-9 text-xs gap-1.5">
           <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} /> Refresh
@@ -131,24 +135,33 @@ export default function EquipmentBillingView() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  {['Equipment', 'Reg. No', 'Work Order', 'Project', 'Vendor', 'Min Hrs/Month', 'Rate / Hour', ''].map((h) => (
+                  {['Equipment', 'Reg. No', 'Meter', 'Work Order', 'Project', 'Vendor', 'Min Hrs/Month', 'Rate / Hour', ''].map((h) => (
                     <TableHead key={h} className="text-xs font-bold">{h}</TableHead>
                   ))}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {contracts.length === 0 ? (
-                  <TableRow><TableCell colSpan={8} className="h-24 text-center text-xs text-slate-500">No equipment with a Work Order yet. Raise a Work Order for an asset first.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={9} className="h-24 text-center text-xs text-slate-500">No equipment with a Work Order yet. Raise a Work Order for an asset first.</TableCell></TableRow>
                 ) : contracts.map((c) => (
                   <TableRow key={c.indent_item_id} className={cn('text-xs', sel?.indent_item_id === c.indent_item_id && 'bg-amber-50')}>
-                    <TableCell className="font-semibold">{c.machine_name}</TableCell>
+                    <TableCell className="font-semibold">
+                      {c.machine_name}
+                      {c.ownership_type && c.ownership_type !== 'RENTED' && (
+                        <span className="ml-1 text-[10px] font-semibold text-amber-700">({c.ownership_type})</span>
+                      )}
+                    </TableCell>
                     <TableCell>{c.registration_no || '-'}</TableCell>
+                    <TableCell className={cn(c.reading_unit !== 'HOURS' && 'text-amber-700 font-semibold')}>{c.reading_unit || '-'}</TableCell>
                     <TableCell className="text-blue-700 font-semibold">{c.po_number}</TableCell>
                     <TableCell>{c.project_name}</TableCell>
                     <TableCell>{c.vendor_name}</TableCell>
-                    <TableCell>{c.min_monthly_hours || '-'}</TableCell>
-                    <TableCell>{c.rate_per_hour ? inr(c.rate_per_hour) : '-'}</TableCell>
-                    <TableCell><Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => pick(c)}>Select</Button></TableCell>
+                    <TableCell>{c.min_monthly_hours || <span className="text-amber-700 font-semibold">not set</span>}</TableCell>
+                    <TableCell>{c.rate_per_hour ? inr(c.rate_per_hour) : <span className="text-amber-700 font-semibold">not set</span>}</TableCell>
+                    <TableCell>
+                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => pick(c)}>Select</Button>
+                      {c.ready === false && <div className="text-[10px] text-amber-700 mt-0.5 max-w-[12rem]">{c.blocked_reason} — enter both below.</div>}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -168,26 +181,55 @@ export default function EquipmentBillingView() {
 
               {preview && (
                 <div className="space-y-4">
+                  {preview.warnings?.length > 0 && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900 uppercase tracking-wide">
+                        <AlertTriangle className="w-3.5 h-3.5" /> Check before generating
+                      </div>
+                      <ul className="list-disc pl-5 space-y-0.5 text-[11px] text-amber-900">
+                        {preview.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                    <Stat label="Actual hours (logs)" value={preview.actual_hours} sub={`${preview.log_count} log entries`} />
-                    <Stat label="Minimum hours" value={preview.min_hours} />
+                    <Stat
+                      label="Actual hours (approved logs)"
+                      value={preview.actual_hours}
+                      sub={`${preview.log_count} approved log entr${preview.log_count === 1 ? 'y' : 'ies'}${
+                        preview.excluded_logs && (preview.excluded_logs.pending || preview.excluded_logs.rejected || preview.excluded_logs.open)
+                          ? ` · excluded: ${[
+                              preview.excluded_logs.pending ? `${preview.excluded_logs.pending} pending` : null,
+                              preview.excluded_logs.rejected ? `${preview.excluded_logs.rejected} rejected` : null,
+                              preview.excluded_logs.open ? `${preview.excluded_logs.open} open` : null,
+                            ].filter(Boolean).join(', ')}`
+                          : ''
+                      }`}
+                    />
+                    <Stat
+                      label="Minimum hours"
+                      value={preview.min_hours}
+                      sub={preview.prorated_min_hours ? `On hire ${preview.hire_days_in_month}/${preview.days_in_month} days — prorated: ${preview.prorated_min_hours}` : undefined}
+                    />
                     <Stat label="Billable hours" value={preview.billable_hours} sub={preview.shortfall_hours > 0 ? `Short by ${preview.shortfall_hours} hrs: billed at minimum` : preview.extra_hours > 0 ? `${preview.extra_hours} hrs above minimum` : 'Exactly minimum'} accent />
                     <Stat label="Total (incl. GST)" value={inr(preview.total_amount)} sub={`${inr(preview.base_amount)} + GST ${inr(preview.gst_amount)}`} accent />
                   </div>
 
                   <div className="border border-slate-200 rounded-lg overflow-hidden">
                     <Table>
-                      <TableHeader><TableRow>{['Date', 'Shift', 'Runtime Hours', 'Operator', 'Remarks'].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}</TableRow></TableHeader>
+                      <TableHeader><TableRow>{['Date', 'Log No', 'Shift', 'Meter From → To', 'Runtime Hours', 'Operator', 'Remarks'].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}</TableRow></TableHeader>
                       <TableBody>
                         {preview.logs.length === 0 ? (
-                          <TableRow><TableCell colSpan={5} className="h-16 text-center text-xs text-slate-500">No logs in {monthName(preview.year, preview.month)}. The minimum hours will be billed.</TableCell></TableRow>
+                          <TableRow><TableCell colSpan={7} className="h-16 text-center text-xs text-slate-500">No approved work logs in {monthName(preview.year, preview.month)}. The minimum hours will be billed.</TableCell></TableRow>
                         ) : preview.logs.map((l) => (
-                          <TableRow key={l.id} className="text-xs">
+                          <TableRow key={l.id} className={cn('text-xs', l.flagged && 'bg-amber-50')}>
                             <TableCell>{new Date(l.date).toLocaleDateString('en-IN')}</TableCell>
+                            <TableCell className="text-slate-500">{l.log_number || '-'}</TableCell>
                             <TableCell>{l.shift || '-'}</TableCell>
+                            <TableCell className="text-slate-500">{l.meterFrom} → {l.meterTo}</TableCell>
                             <TableCell className="font-semibold">{l.runtimeHours}</TableCell>
                             <TableCell>{l.operatorName || '-'}</TableCell>
-                            <TableCell>{l.remarks || '-'}</TableCell>
+                            <TableCell>{l.flagged ? `⚠ ${(l.flagReasons || []).join(', ') || 'flagged'}` : l.remarks || '-'}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -222,7 +264,15 @@ export default function EquipmentBillingView() {
                 <TableRow><TableCell colSpan={12} className="h-24 text-center text-xs text-slate-500">No equipment bills yet.</TableCell></TableRow>
               ) : bills.map((b) => (
                 <TableRow key={b.id} className="text-xs">
-                  <TableCell className="font-semibold text-blue-700">{b.bill_no}</TableCell>
+                  <TableCell>
+                    <button
+                      onClick={() => setOpenBillId(b.id)}
+                      className="font-semibold text-blue-700 hover:text-blue-900 hover:underline"
+                      title="Open the bill"
+                    >
+                      {b.bill_no}
+                    </button>
+                  </TableCell>
                   <TableCell>{monthName(b.period_year, b.period_month)}</TableCell>
                   <TableCell>{b.machine_name}{b.registration_no ? ` (${b.registration_no})` : ''}</TableCell>
                   <TableCell>{b.po_number}</TableCell>
@@ -233,13 +283,24 @@ export default function EquipmentBillingView() {
                   <TableCell>{inr(b.rate_per_hour)}</TableCell>
                   <TableCell className="font-bold text-emerald-700">{inr(b.total_amount)}</TableCell>
                   <TableCell>{b.status}</TableCell>
-                  <TableCell>{b.status !== 'Applied' && <button onClick={() => remove(b)} className="text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>}</TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => setOpenBillId(b.id)} className="text-slate-500 hover:text-blue-700" title="View / download PDF">
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      {b.status !== 'Applied' && (
+                        <button onClick={() => remove(b)} className="text-red-500" title="Delete bill"><Trash2 className="w-3.5 h-3.5" /></button>
+                      )}
+                    </div>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </div>
       )}
+
+      <EquipmentBillDocument billId={openBillId} onClose={() => setOpenBillId(null)} />
     </div>
   );
 }

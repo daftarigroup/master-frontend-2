@@ -48,13 +48,13 @@ export default function MinorCard({ minor, onDelete }) {
             </div>
           </div>
           <div className="flex items-center gap-1 flex-shrink-0">
-            <button
-              onClick={(e) => { e.stopPropagation(); onDelete && onDelete(minor); }}
+            {onDelete && <button
+              onClick={(e) => { e.stopPropagation(); onDelete(minor); }}
               className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
               title="Delete minor"
             >
               <Trash2 size={16} />
-            </button>
+            </button>}
             <ChevronRight size={18} className="text-gray-400 group-hover:text-rose-500 transition-colors" />
           </div>
         </div>

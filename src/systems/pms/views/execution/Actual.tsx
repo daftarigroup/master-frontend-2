@@ -3,7 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { Sparkles } from 'lucide-react';
 import { generateId, getTodayDate } from '@/systems/pms/utils/helpers';
-import { saveActual, updateActual } from '@/systems/pms/utils/storageManager';
+import { saveActual, updateActual, getExecutions } from '@/systems/pms/utils/storageManager';
+import { computeBackFillingValue } from '@/systems/pms/utils/backFillingCalc';
 import ModalForm from '@/systems/pms/components/ModalForm';
 import { DESIGN_COLUMNS } from './UploadDesign';
 
@@ -43,7 +44,7 @@ const getRowValveName = (row) => {
 const prefillValues = (designRow) =>
   MEASURE_COLUMNS.reduce((acc, col) => ({ ...acc, [col.key]: designRow?.[col.key] ?? '' }), {});
 
-export default function Actual({ isOpen, onClose, project, designRow, existingEntry, executionEntry, onSaved }) {
+export default function Actual({ isOpen, onClose, project, designRow, existingEntry, executionEntry, isAdmin = false, onSaved }) {
   const [loading, setLoading] = useState(false);
   const [values, setValues] = useState({});
   const [submitDate, setSubmitDate] = useState(getTodayDate());
@@ -94,6 +95,22 @@ export default function Actual({ isOpen, onClose, project, designRow, existingEn
     }
   }, [isOpen, designRow]);
 
+  // Back Filling Value is recalculated automatically whenever the measurements / hard rock change
+  useEffect(() => {
+    if (!isOpen || !project || !designRow || !backFilling) return;
+    const projectEntries = getExecutions().filter(e => e.projectNo === project.serialNo);
+    const val = computeBackFillingValue(projectEntries, {
+      projectNo: project.serialNo,
+      serialNo: designRow.__serialNo,
+      alignment: designRow.alignment,
+      execution: values,
+      design: { cuttingLevel: designRow.cuttingLevel },
+      isHardRock,
+      hardRockValue,
+    });
+    setBackFillingValue(val === null ? '' : val.toFixed(3));
+  }, [isOpen, project, designRow, backFilling, values, isHardRock, hardRockValue]);
+
   if (!isOpen || !project || !designRow) return null;
 
   const handleChange = (key, value) => {
@@ -120,7 +137,7 @@ export default function Actual({ isOpen, onClose, project, designRow, existingEn
       (excavation && !existingEntry?.excavation) ||
       (pipeLaying && !existingEntry?.pipeLaying) ||
       (backFilling && !existingEntry?.backFilling);
-    if (!newStage) {
+    if (!newStage && !isAdmin) {
       toast.error('Please tick the stage you have completed');
       return;
     }
@@ -175,7 +192,7 @@ export default function Actual({ isOpen, onClose, project, designRow, existingEn
 
     if (existingEntry) updateActual(existingEntry.id, entry);
     else saveActual(entry);
-    toast.success(excavation && pipeLaying && backFilling
+    toast.success(isAdmin && existingEntry ? 'Actual entry updated' : excavation && pipeLaying && backFilling
       ? 'All 3 stages saved. Entry is now in Actual Details'
       : 'Stage saved. Open again to add the next stage');
     setLoading(false);
@@ -304,11 +321,11 @@ export default function Actual({ isOpen, onClose, project, designRow, existingEn
               <input
                 type="checkbox"
                 checked={value}
-                disabled={Boolean(saved)}
+                disabled={Boolean(saved) && !isAdmin}
                 onChange={(e) => setValue(e.target.checked)}
                 className="w-4 h-4 accent-emerald-600 cursor-pointer"
               />
-              <span className="text-[10px] md:text-[12px] text-gray-700 uppercase tracking-tighter">{label}{saved ? ' (saved)' : ''}</span>
+              <span className="text-[10px] md:text-[12px] text-gray-700 uppercase tracking-tighter">{label}{saved && !isAdmin ? ' (saved)' : ''}</span>
             </label>
           ))}
           {backFilling && (
@@ -317,8 +334,9 @@ export default function Actual({ isOpen, onClose, project, designRow, existingEn
               <input
                 type="text"
                 value={backFillingValue}
-                onChange={(e) => setBackFillingValue(e.target.value)}
-                placeholder="Enter"
+                readOnly
+                title="(Soft Strata + Hard Strata) - Murum Bedding Qty - Pipe Area"
+                placeholder="Auto-calculated"
                 className="w-[160px] border border-emerald-400 rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-[12px] md:text-[13px] h-[34px] md:h-[38px]"
               />
             </div>
@@ -353,7 +371,7 @@ export default function Actual({ isOpen, onClose, project, designRow, existingEn
                 <label className="block text-[9px] md:text-[10px] text-gray-500 uppercase tracking-tighter truncate">{col.label}</label>
                 <input
                   type="text"
-                  value={values[col.key]}
+                  value={values[col.key] ?? ''}
                   onChange={(e) => handleChange(col.key, e.target.value)}
                   placeholder="Enter"
                   className="w-full border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-[11px] md:text-[12px] h-[34px] md:h-[38px]"

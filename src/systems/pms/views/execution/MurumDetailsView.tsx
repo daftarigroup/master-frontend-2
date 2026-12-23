@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useProjectOrMinor } from '@/systems/pms/data/hooks';
 import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Building2, Calendar, Tag, Search, User, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Building2, Calendar, Tag, Search, RotateCcw } from 'lucide-react';
 import { getExecutions, getProjectOrMinor } from '@/systems/pms/utils/storageManager';
 import DataTable from '@/systems/pms/components/DataTable';
 import SearchableDropdown from '@/systems/pms/components/SearchableDropdown';
@@ -465,7 +465,7 @@ export default function MurumDetails() {
 
       {/* Project Header Info Card */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 md:p-5 mx-2 sm:mx-0">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
           <div className="flex items-start gap-2 min-w-0">
             <Building2 size={20} className="text-indigo-500 mt-0.5 flex-shrink-0" />
             <div className="min-w-0">
@@ -482,13 +482,6 @@ export default function MurumDetails() {
               </div>
             </div>
           )}
-          <div className="flex items-start gap-2 min-w-0">
-            <User size={20} className="text-indigo-500 mt-0.5 flex-shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[11px] md:text-xs font-bold text-gray-500 uppercase tracking-wide">Contractor</p>
-              <p className="text-base md:text-lg text-gray-900 font-bold truncate">{project.contractorName || '-'}</p>
-            </div>
-          </div>
           <div className="flex items-start gap-2 min-w-0">
             <Calendar size={20} className="text-indigo-500 mt-0.5 flex-shrink-0" />
             <div className="min-w-0">

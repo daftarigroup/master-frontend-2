@@ -10,7 +10,7 @@ import {
   Calendar,
   Tag,
   Search,
-  User,
+  
   RotateCcw,
   Layers,
   CheckSquare
@@ -303,7 +303,7 @@ export default function BackFillingReport() {
 
       {/* Project Header Banner */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 md:p-5 mx-2 sm:mx-0">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
           <div className="flex items-start gap-2 min-w-0">
             <Building2 size={20} className="text-sky-600 mt-0.5 flex-shrink-0" />
             <div className="min-w-0">
@@ -324,13 +324,6 @@ export default function BackFillingReport() {
             </div>
           )}
 
-          <div className="flex items-start gap-2 min-w-0">
-            <User size={20} className="text-sky-600 mt-0.5 flex-shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[11px] md:text-xs font-bold text-gray-500 uppercase tracking-wide">Contractor</p>
-              <p className="text-base md:text-lg text-gray-900 font-bold truncate">{project.contractorName || '-'}</p>
-            </div>
-          </div>
 
           <div className="flex items-start gap-2 min-w-0">
             <Calendar size={20} className="text-sky-600 mt-0.5 flex-shrink-0" />

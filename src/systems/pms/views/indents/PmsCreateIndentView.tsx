@@ -524,6 +524,8 @@ export default function PmsCreateIndentView() {
     setEquipments((prev) => {
       const updated = [...prev];
       updated[index] = { ...updated[index], [field]: value };
+      // Rent and Owned draw from different pools of fleet assets, so switching the toggle drops the asset already picked
+      if (field === 'type') updated[index].machine_id = '';
       return updated;
     });
   };
@@ -629,7 +631,7 @@ export default function PmsCreateIndentView() {
         area_of_use: eq.area_of_use || '',
         equipment_name: eq.equipment_name,
         type: eq.type,
-        machine_id: eq.type === 'Owned' && eq.machine_id ? eq.machine_id : undefined,
+        machine_id: eq.machine_id ? eq.machine_id : undefined,
         quantity: Number(eq.quantity),
         expected_time: eq.type === 'Rent' ? `${Number(eq.expected_time)} Days` : '',
         day_charge: eq.type === 'Rent' ? Number(eq.day_charge) : 0,
@@ -975,44 +977,49 @@ export default function PmsCreateIndentView() {
                           </Select>
                         </div>
 
-                        {/* Owned: pick an asset that already exists in the fleet (skips vendor quotes) */}
-                        {eq.type === 'Owned' && (
-                          <div className="space-y-1 md:col-span-2">
-                            <Label className="text-[11px] font-semibold text-amber-900 uppercase tracking-wide">
-                              Existing Asset (optional)
-                            </Label>
-                            <select
-                              value={eq.machine_id || ''}
-                              onChange={(e) => {
-                                const a = fleetAssets.find((m) => m.id === e.target.value);
-                                handleEquipmentChange(idx, 'machine_id', e.target.value);
-                                if (a) {
-                                  handleEquipmentChange(idx, 'equipment_name', a.name);
-                                  handleEquipmentChange(idx, 'quantity', 1);
-                                }
-                              }}
-                              className="w-full bg-white h-9 text-xs border border-amber-300 rounded-lg px-2 font-medium"
-                            >
-                              <option value="">Not in assets / new equipment</option>
-                              {fleetAssets
-                                .filter((m) => m.ownershipType === 'OWNED' || m.id === eq.machine_id)
-                                .map((m) => (
-                                  <option
-                                    key={m.id}
-                                    value={m.id}
-                                    disabled={!!m.linked_indent || equipments.some((o, j) => j !== idx && o.machine_id === m.id)}
-                                  >
-                                    {m.name}
-                                    {m.registrationNo ? ` — ${m.registrationNo}` : ''}
-                                    {m.linked_indent ? ` (in use: ${m.linked_indent})` : ''}
-                                  </option>
-                                ))}
-                            </select>
-                            {eq.machine_id && (
+                        {/* Pick an asset that already exists in the fleet. Owned: skips vendor quotes. Rent: for a hired vehicle
+                            already running on site whose hire was never put on a Work Order — it still needs the rate stage. */}
+                        <div className="space-y-1 md:col-span-2">
+                          <Label className="text-[11px] font-semibold text-amber-900 uppercase tracking-wide">
+                            Existing Asset (optional)
+                          </Label>
+                          <select
+                            value={eq.machine_id || ''}
+                            onChange={(e) => {
+                              const a = fleetAssets.find((m) => m.id === e.target.value);
+                              handleEquipmentChange(idx, 'machine_id', e.target.value);
+                              if (a) {
+                                handleEquipmentChange(idx, 'equipment_name', a.name);
+                                handleEquipmentChange(idx, 'quantity', 1);
+                              }
+                            }}
+                            className="w-full bg-white h-9 text-xs border border-amber-300 rounded-lg px-2 font-medium"
+                          >
+                            <option value="">Not in assets / new equipment</option>
+                            {fleetAssets
+                              .filter((m) => m.ownershipType === (eq.type === 'Rent' ? 'RENTED' : 'OWNED') || m.id === eq.machine_id)
+                              .map((m) => (
+                                <option
+                                  key={m.id}
+                                  value={m.id}
+                                  disabled={!!m.linked_indent || equipments.some((o, j) => j !== idx && o.machine_id === m.id)}
+                                >
+                                  {m.name}
+                                  {m.registrationNo ? ` — ${m.registrationNo}` : ''}
+                                  {m.linked_indent ? ` (in use: ${m.linked_indent})` : ''}
+                                </option>
+                              ))}
+                          </select>
+                          {eq.machine_id && (
+                            eq.type === 'Rent' ? (
+                              <p className="text-[10px] text-amber-700">
+                                Already-hired asset. It still goes through vendor rating — the hire rate and minimum monthly hours entered there are what equipment billing uses.
+                              </p>
+                            ) : (
                               <p className="text-[10px] text-emerald-700">Vendor quotes and approvals are skipped; this goes straight to Work Order.</p>
-                            )}
-                          </div>
-                        )}
+                            )
+                          )}
+                        </div>
 
                         {/* Conditional Fields: When Type = Rent */}
                         {eq.type === 'Rent' && (

@@ -4,6 +4,7 @@ import { useProjectOrMinor } from '@/systems/pms/data/hooks';
 import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useAuth } from '@/context/AuthContext';
 import { ArrowLeft, Building2, MapPin, Calendar, Tag, Search, RotateCcw, Hammer, Ruler, ListChecks, Check, GitCompare, Mountain, Layers, Workflow, FileUp, UploadCloud, Sliders, Package, CheckSquare, CalendarClock, Download, ExternalLink, X, FileText, Table, Loader2 } from 'lucide-react';
 import { getDesignByProject, getExecutions, getAllActuals, getMinors, getProjectOrMinor, getScheduleForMinor, saveScheduleForMinor, getDrawingUploadForProject, syncProjectsCache } from '@/systems/pms/utils/storageManager';
 import { getFileFromIndexedDB, getMemoryFile, saveFileToIndexedDB, setMemoryFile } from '@/systems/pms/utils/fileStorage';
@@ -27,6 +28,9 @@ const displayVal = (v) => {
 export default function ViewDesign() {
   const { projectNo } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  // Admin / Super Admin can reopen (view + edit) already completed Execution and Actual entries
+  const isAdmin = Boolean(user && (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN' || user.administrate));
 
   const [project, setProject] = useState(null);
 
@@ -142,9 +146,9 @@ export default function ViewDesign() {
         <td className="px-2 py-2 text-center whitespace-nowrap">
           <button
             onClick={() => setExecRow({ ...item, __serialNo: serialNo })}
-            disabled={isExecuted}
+            disabled={isExecuted && !isAdmin}
             className={`flex items-center justify-center gap-1.5 border w-full h-[30px] rounded text-[10px] font-semibold uppercase tracking-wide transition-colors ${isExecuted
-                ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
+                ? (isAdmin ? 'bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200 cursor-pointer' : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed')
                 : 'bg-indigo-50 text-indigo-600 border-indigo-200 hover:bg-indigo-100'
               }`}
           >
@@ -154,9 +158,9 @@ export default function ViewDesign() {
         <td className="px-2 py-2 text-center whitespace-nowrap">
           <button
             onClick={() => setActualRow({ ...item, __serialNo: serialNo })}
-            disabled={isActualDone}
+            disabled={isActualDone && !isAdmin}
             className={`flex items-center justify-center gap-1.5 border w-full h-[30px] rounded text-[10px] font-semibold uppercase tracking-wide transition-colors ${isActualDone
-                ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
+                ? (isAdmin ? 'bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200 cursor-pointer' : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed')
                 : 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100'
               }`}
           >
@@ -206,9 +210,9 @@ export default function ViewDesign() {
         <div className="flex gap-1.5 pt-1">
           <button
             onClick={() => setExecRow({ ...item, __serialNo: serialNo })}
-            disabled={isExecuted}
+            disabled={isExecuted && !isAdmin}
             className={`flex-1 border py-1.5 rounded-lg text-[9px] font-semibold uppercase tracking-wide flex items-center justify-center gap-1 ${isExecuted
-                ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
+                ? (isAdmin ? 'bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200 cursor-pointer' : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed')
                 : 'bg-indigo-50 text-indigo-600 border-indigo-200'
               }`}
           >
@@ -216,9 +220,9 @@ export default function ViewDesign() {
           </button>
           <button
             onClick={() => setActualRow({ ...item, __serialNo: serialNo })}
-            disabled={isActualDone}
+            disabled={isActualDone && !isAdmin}
             className={`flex-1 border py-1.5 rounded-lg text-[9px] font-semibold uppercase tracking-wide flex items-center justify-center gap-1 ${isActualDone
-                ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
+                ? (isAdmin ? 'bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200 cursor-pointer' : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed')
                 : 'bg-emerald-50 text-emerald-600 border-emerald-200'
               }`}
           >
@@ -419,6 +423,7 @@ export default function ViewDesign() {
         onClose={() => setExecRow(null)}
         project={project}
         designRow={execRow}
+        existingEntry={execRow && isAdmin ? executionByKey.get(rowKey(execRow)) : undefined}
         onSaved={() => { setExecRow(null); setExecutions(getExecutions()); }}
       />
 
@@ -429,6 +434,7 @@ export default function ViewDesign() {
         project={project}
         designRow={actualRow}
         existingEntry={actualRow ? actualByKey.get(rowKey(actualRow)) : undefined}
+        isAdmin={isAdmin}
         executionEntry={actualRow ? executionByKey.get(rowKey(actualRow)) : undefined}
         onSaved={() => { setActualRow(null); setActuals(getAllActuals()); }}
       />

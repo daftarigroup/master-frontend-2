@@ -1255,14 +1255,14 @@ export default function DrawingUpload() {
                           >
                             <FileSpreadsheet size={11} /> View Design
                           </button>
-                          {!isEditMode && <button
+                          <button
                             type="button"
-                            onClick={() => handleDeleteMinor(m.id, m.minorName)}
+                            onClick={() => { if (window.confirm(`Delete "${m.minorName}"? Its design, execution and actual data will be permanently removed.`)) handleDeleteMinor(m.id, m.minorName); }}
                             className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
                             title="Delete minor"
                           >
                             <Trash2 size={13} />
-                          </button>}
+                          </button>
                         </div>
                       </div>
                     );

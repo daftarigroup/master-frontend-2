@@ -4,7 +4,7 @@ import { useProjectOrMinor } from '@/systems/pms/data/hooks';
 import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, Building2, MapPin, Calendar, Tag, Search, User, CreditCard } from 'lucide-react';
+import { ArrowLeft, Building2, MapPin, Calendar, Tag, Search, CreditCard } from 'lucide-react';
 import { getProjects, getActuals, getProjectOrMinor, getRMBills, addRMBill, getDesignByProject } from '@/systems/pms/utils/storageManager';
 import { buildChainageDiffMap, allStagesDone, generateId } from '@/systems/pms/utils/helpers';
 import DataTable from '@/systems/pms/components/DataTable';
@@ -540,7 +540,7 @@ export default function ActualDetails() {
 
       {/* Project Header */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 md:p-5 mx-2 sm:mx-0">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
           <div className="flex items-start gap-2 min-w-0">
             <Building2 size={20} className="text-indigo-500 mt-0.5 flex-shrink-0" />
             <div className="min-w-0">
@@ -557,13 +557,6 @@ export default function ActualDetails() {
               </div>
             </div>
           )}
-          <div className="flex items-start gap-2 min-w-0">
-            <User size={20} className="text-indigo-500 mt-0.5 flex-shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[11px] md:text-xs font-bold text-gray-500 uppercase tracking-wide">Contractor</p>
-              <p className="text-base md:text-lg text-gray-900 font-bold truncate">{project.contractorName || '-'}</p>
-            </div>
-          </div>
           <div className="flex items-start gap-2 min-w-0">
             <Calendar size={20} className="text-indigo-500 mt-0.5 flex-shrink-0" />
             <div className="min-w-0">
