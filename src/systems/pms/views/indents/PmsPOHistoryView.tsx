@@ -58,60 +58,39 @@ export default function PmsPOHistoryView() {
         const project = po.project_name || po.projectName || '-';
         const totalAmount = Number(po.grand_total || po.totalPoAmount || po.amount || 0);
 
-        if (Array.isArray(po.line_items) && po.line_items.length > 0) {
-          po.line_items.forEach((it: any, itIdx: number) => {
-            const qty = Number(it.quantity) || 1;
-            const rate = Number(it.rate) || 0;
-            const gst = Number(it.gst_percent) || 0;
-            const baseAmt = qty * rate;
-            const itemTotal = baseAmt + (baseAmt * gst) / 100;
+        const items = Array.isArray(po.line_items) && po.line_items.length > 0
+          ? po.line_items
+          : [{ ...po, product_name: po.product || po.product_name, uom: po.unit || po.uom, amount: po.amount }];
+        const same = (values: any[]) => (new Set(values).size === 1 ? values[0] : null);
+        const names = items.map((it: any) => it.product_name || '-');
+        const qtys = items.map((it: any) => Number(it.quantity) || 1);
+        const uom = same(items.map((it: any) => it.uom || 'Nos'));
+        const baseAmt = items.reduce(
+          (sum: number, it: any, i: number) => sum + (qtys[i] * (Number(it.rate) || 0) || Number(it.amount) || 0),
+          0
+        );
+        const descriptions = [...new Set(items.map((it: any) => it.description || it.specifications).filter(Boolean))];
 
-            flattened.push({
-              ...po,
-              unique_id: `${po.id || poIdx}_${itIdx}`,
-              po_number: poNo,
-              po_date: poDate,
-              vendor_name: vendor,
-              project_name: project,
-              product_name: it.product_name || po.product || '-',
-              description: it.description || it.specifications || po.description || '-',
-              quantity: qty,
-              uom: it.uom || po.unit || 'Nos',
-              rate: rate,
-              gst_percent: gst,
-              amount: baseAmt,
-              item_total: itemTotal,
-              total_po_amount: totalAmount || itemTotal,
-              status: po.status || 'Issued',
-              raw_po: po,
-            });
-          });
-        } else {
-          const qty = Number(po.quantity) || 1;
-          const rate = Number(po.rate) || 0;
-          const gst = Number(po.gst_percent || po.gstPercent) || 0;
-          const baseAmt = Number(po.amount) || qty * rate;
-
-          flattened.push({
-            ...po,
-            unique_id: String(po.id || poIdx),
-            po_number: poNo,
-            po_date: poDate,
-            vendor_name: vendor,
-            project_name: project,
-            product_name: po.product || po.product_name || '-',
-            description: po.description || po.specifications || '-',
-            quantity: qty,
-            uom: po.unit || po.uom || 'Nos',
-            rate: rate,
-            gst_percent: gst,
-            amount: baseAmt,
-            item_total: baseAmt + (baseAmt * gst) / 100,
-            total_po_amount: totalAmount || baseAmt,
-            status: po.status || 'Issued',
-            raw_po: po,
-          });
-        }
+        flattened.push({
+          ...po,
+          unique_id: String(po.id || poIdx),
+          po_number: poNo,
+          po_date: poDate,
+          vendor_name: vendor,
+          project_name: project,
+          product_name: names[0],
+          product_names: names,
+          description: descriptions.join(', ') || po.description || '-',
+          // Quantities in different units cannot be added up
+          quantity: uom ? Math.round(qtys.reduce((x: number, y: number) => x + y, 0) * 1000) / 1000 : null,
+          uom: uom ?? 'Mixed',
+          rate: same(items.map((it: any) => Number(it.rate) || 0)),
+          gst_percent: same(items.map((it: any) => Number(it.gst_percent || it.gstPercent) || 0)),
+          amount: baseAmt,
+          total_po_amount: totalAmount || baseAmt,
+          status: po.status || 'Issued',
+          raw_po: po,
+        });
       });
 
       setDataList(flattened);
@@ -139,7 +118,7 @@ export default function PmsPOHistoryView() {
     const poNo = String(row.po_number || '').toLowerCase();
     const vendor = String(row.vendor_name || '').toLowerCase();
     const proj = String(row.project_name || '').toLowerCase();
-    const prod = String(row.product_name || '').toLowerCase();
+    const prod = (row.product_names || []).join(' ').toLowerCase();
     const desc = String(row.description || '').toLowerCase();
     const status = String(row.status || '').toLowerCase();
 
@@ -242,18 +221,23 @@ export default function PmsPOHistoryView() {
                       <TableCell className="text-xs text-slate-700 max-w-[150px] truncate" title={row.project_name}>
                         {row.project_name}
                       </TableCell>
-                      <TableCell className="text-xs font-semibold text-slate-900 max-w-[160px] truncate" title={row.product_name}>
+                      <TableCell className="text-xs font-semibold text-slate-900 max-w-[160px] truncate" title={row.product_names.join('\n')}>
                         {row.product_name}
+                        {row.product_names.length > 1 && (
+                          <span className="block text-[11px] font-medium text-indigo-600">
+                            +{row.product_names.length - 1} more items
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="text-xs text-slate-500 max-w-[140px] truncate" title={row.description}>
                         {row.description}
                       </TableCell>
-                      <TableCell className="text-xs text-right font-bold text-slate-900">{row.quantity}</TableCell>
+                      <TableCell className="text-xs text-right font-bold text-slate-900">{row.quantity ?? '-'}</TableCell>
                       <TableCell className="text-xs text-slate-600">{row.uom}</TableCell>
                       <TableCell className="text-xs text-right text-slate-800 whitespace-nowrap">
-                        ₹{Number(row.rate).toLocaleString('en-IN')}
+                        {row.rate === null ? 'Multiple' : `₹${Number(row.rate).toLocaleString('en-IN')}`}
                       </TableCell>
-                      <TableCell className="text-xs text-right text-slate-600">{row.gst_percent}%</TableCell>
+                      <TableCell className="text-xs text-right text-slate-600">{row.gst_percent === null ? 'Mixed' : `${row.gst_percent}%`}</TableCell>
                       <TableCell className="text-xs text-right text-slate-700 whitespace-nowrap">
                         ₹{Number(row.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </TableCell>
@@ -286,9 +270,9 @@ export default function PmsPOHistoryView() {
 
       {/* PO DETAIL VIEW DIALOG */}
       <Dialog open={!!selectedPO} onOpenChange={(open) => !open && handleCloseModal()}>
-        <DialogContent className="max-w-3xl bg-white rounded-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="w-full sm:max-w-4xl grid-cols-[minmax(0,1fr)] bg-white rounded-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
           <DialogHeader className="border-b border-slate-100 pb-4">
-            <div className="flex justify-between items-center pr-6">
+            <div className="flex flex-wrap justify-between items-center gap-2 pr-8">
               <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <Receipt className="w-5 h-5 text-indigo-600" />
                 Purchase Order Details — {selectedPO?.po_number || selectedPO?.poNo}
@@ -329,9 +313,6 @@ export default function PmsPOHistoryView() {
                 <div className="p-4 border border-slate-200 rounded-xl space-y-2">
                   <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">Vendor Details</span>
                   <p className="font-bold text-slate-900 text-sm">{selectedPO.vendor_name || selectedPO.partyName || '-'}</p>
-                  <p className="text-slate-600">
-                    <span className="font-medium text-slate-500">Payment Terms:</span> {selectedPO.payment_terms || '30 Days Net'}
-                  </p>
                 </div>
 
                 <div className="p-4 border border-slate-200 rounded-xl space-y-2">
@@ -341,6 +322,25 @@ export default function PmsPOHistoryView() {
                     <span className="font-medium text-slate-500">Delivery Address:</span> {selectedPO.delivery_address || 'As per project agreement'}
                   </p>
                 </div>
+              </div>
+
+              {/* Payment terms arrive as "Milestone: a; b || Conditions: c; d": one list per section */}
+              <div className="p-4 border border-slate-200 rounded-xl space-y-3">
+                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">Payment Terms</span>
+                {String(selectedPO.payment_terms || '30 Days Net').split('||').map((section: string, i: number) => {
+                  const [, heading, body] = section.trim().match(/^(Milestone|Conditions):\s*([\s\S]*)$/) || [null, null, section.trim()];
+                  const points = body.split(';').map((t: string) => t.trim()).filter(Boolean);
+                  return (
+                    <div key={i} className="space-y-1">
+                      {heading && <span className="font-semibold text-slate-700 block">{heading}</span>}
+                      <ul className={cn('text-slate-600 space-y-1 leading-relaxed', points.length > 1 && 'list-disc pl-4')}>
+                        {points.map((point: string, k: number) => (
+                          <li key={k}>{point}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Line Items Table */}
@@ -363,7 +363,7 @@ export default function PmsPOHistoryView() {
                         const gst = (base * (Number(it.gst_percent) || 0)) / 100;
                         return (
                           <TableRow key={i}>
-                            <TableCell className="font-semibold text-slate-900">{it.product_name}</TableCell>
+                            <TableCell className="font-semibold text-slate-900 whitespace-normal min-w-[220px]">{it.product_name}</TableCell>
                             <TableCell className="text-right font-bold">{it.quantity}</TableCell>
                             <TableCell>{it.uom}</TableCell>
                             <TableCell className="text-right">₹{Number(it.rate).toLocaleString('en-IN')}</TableCell>
