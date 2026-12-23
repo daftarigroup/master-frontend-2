@@ -42,9 +42,9 @@ export default function EquipmentBillDocument({ billId, onClose }: { billId: num
     return () => { live = false; };
   }, [billId]);
 
-  const downloadPdf = () => {
-    if (!bill) return;
-    try {
+  // One PDF for both Download and Print. Printing the dialog itself only ever put its visible slice on paper.
+  const buildPdf = () => {
+      const rs = (v: any) => inr(v).replace('₹', 'Rs. ');
       const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
       const W = doc.internal.pageSize.getWidth();
       const M = 40;
@@ -98,12 +98,12 @@ export default function EquipmentBillDocument({ billId, onClose }: { billId: num
               ? `Billable hours  (actual exceeds minimum by ${num(bill.extra_hours)} hrs)`
               : `Billable hours  (short of minimum by ${num(bill.shortfall_hours)} hrs, billed at minimum)`,
             num(bill.billable_hours),
-            inr(bill.rate_per_hour),
-            inr(bill.base_amount),
+            rs(bill.rate_per_hour),
+            rs(bill.base_amount),
           ],
-          [`GST @ ${num(bill.gst_percent)}%`, '', '', inr(bill.gst_amount)],
+          [`GST @ ${num(bill.gst_percent)}%`, '', '', rs(bill.gst_amount)],
         ],
-        foot: [['TOTAL PAYABLE', '', '', inr(bill.total_amount)]],
+        foot: [['TOTAL PAYABLE', '', '', rs(bill.total_amount)]],
         theme: 'grid',
         styles: { fontSize: 9, cellPadding: 6, textColor: [30, 41, 59] },
         headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 },
@@ -131,7 +131,10 @@ export default function EquipmentBillDocument({ billId, onClose }: { billId: num
       if (bill.logs?.length) {
         autoTable(doc, {
           startY: y,
-          head: [['Date', 'Log No', 'Shift', 'Meter From', 'Meter To', 'Hours', 'Operator']],
+          head: [
+            [{ content: 'Work logs supporting the hours billed above', colSpan: 7 }],
+            ['Date', 'Log No', 'Shift', 'Meter From', 'Meter To', 'Hours', 'Operator'],
+          ],
           body: bill.logs.map((l: any) => [
             day(l.date), l.log_number || '-', l.shift || '-', num(l.meterFrom), num(l.meterTo), num(l.runtimeHours), l.operatorName || '-',
           ]),
@@ -142,11 +145,6 @@ export default function EquipmentBillDocument({ billId, onClose }: { billId: num
           footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold' },
           columnStyles: { 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' } },
           margin: { left: M, right: M },
-          didDrawPage: () => {
-            doc.setFontSize(8);
-            doc.setTextColor(148, 163, 184);
-            doc.text('Work logs supporting the hours billed above', M, (doc as any).lastAutoTable?.startY ? y - 6 : y - 6);
-          },
         });
       }
 
@@ -159,31 +157,44 @@ export default function EquipmentBillDocument({ billId, onClose }: { billId: num
         doc.text(`Page ${i} of ${pages}`, W - M, doc.internal.pageSize.getHeight() - 20, { align: 'right' });
       }
 
-      doc.save(`${bill.bill_no.replace(/\//g, '-')}_${bill.machine_name.replace(/\s+/g, '_')}.pdf`);
+      return doc;
+  };
+
+  const downloadPdf = () => {
+    if (!bill) return;
+    try {
+      buildPdf().save(`${bill.bill_no.replace(/\//g, '-')}_${bill.machine_name.replace(/\s+/g, '_')}.pdf`);
       toast.success('PDF downloaded');
     } catch (e: any) {
       toast.error(e?.message || 'Could not build the PDF');
     }
   };
 
+  const printBill = () => {
+    if (!bill) return;
+    try {
+      const url = URL.createObjectURL(buildPdf().output('blob'));
+      document.getElementById('equipment-bill-frame')?.remove();
+      const frame = document.createElement('iframe');
+      frame.id = 'equipment-bill-frame';
+      frame.style.cssText = 'position:fixed;width:0;height:0;border:0;';
+      frame.onload = () => {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+        URL.revokeObjectURL(url);
+      };
+      frame.src = url;
+      document.body.appendChild(frame);
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not print the bill');
+    }
+  };
+
   return (
     <Dialog open={Boolean(billId)} onOpenChange={(o) => !o && onClose()}>
-      {/* Print puts only the bill on paper; without this the whole app window goes to the printer. */}
-      <style>{`
-        @media print {
-          body * { visibility: hidden !important; }
-          #equipment-bill-print, #equipment-bill-print * { visibility: visible !important; }
-          #equipment-bill-print {
-            position: absolute !important; left: 0; top: 0; width: 100%;
-            max-height: none !important; overflow: visible !important;
-          }
-          #equipment-bill-print table { page-break-inside: auto; }
-          #equipment-bill-print tr { page-break-inside: avoid; }
-        }
-      `}</style>
-      <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="w-full sm:max-w-4xl grid-cols-[minmax(0,1fr)] max-h-[92vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader className="border-b border-slate-100 pb-4">
-          <div className="flex justify-between items-center pr-6">
+          <div className="flex flex-wrap justify-between items-center gap-2 pr-8">
             <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <Receipt className="w-5 h-5 text-indigo-600" />
               Equipment Hire Bill — {bill?.bill_no ?? ''}
@@ -206,7 +217,7 @@ export default function EquipmentBillDocument({ billId, onClose }: { billId: num
         )}
 
         {bill && !loading && (
-          <div id="equipment-bill-print" className="space-y-5 text-xs">
+          <div className="space-y-5 text-xs">
             {bill.logs_changed && (
               <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 flex gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
@@ -321,8 +332,8 @@ export default function EquipmentBillDocument({ billId, onClose }: { billId: num
                         <TableCell className="text-right text-slate-500">{num(l.meterFrom)}</TableCell>
                         <TableCell className="text-right text-slate-500">{num(l.meterTo)}</TableCell>
                         <TableCell className="text-right font-semibold">{num(l.runtimeHours)}</TableCell>
-                        <TableCell>{l.operatorName || '-'}</TableCell>
-                        <TableCell>{l.flagged ? `⚠ ${(l.flagReasons || []).join(', ') || 'flagged'}` : l.remarks || '-'}</TableCell>
+                        <TableCell className="whitespace-normal">{l.operatorName || '-'}</TableCell>
+                        <TableCell className="whitespace-normal">{l.flagged ? `⚠ ${(l.flagReasons || []).join(', ') || 'flagged'}` : l.remarks || '-'}</TableCell>
                       </TableRow>
                     ))
                   )}
@@ -337,7 +348,7 @@ export default function EquipmentBillDocument({ billId, onClose }: { billId: num
             <Button variant="outline" size="sm" onClick={downloadPdf} disabled={!bill} className="gap-1.5">
               <Download className="w-3.5 h-3.5" /> Download PDF
             </Button>
-            <Button variant="outline" size="sm" onClick={() => window.print()} disabled={!bill} className="gap-1.5">
+            <Button variant="outline" size="sm" onClick={printBill} disabled={!bill} className="gap-1.5">
               <Printer className="w-3.5 h-3.5" /> Print
             </Button>
           </div>
