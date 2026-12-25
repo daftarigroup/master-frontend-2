@@ -279,6 +279,7 @@ export type MasterSheet = {
     location: string[];
     locations: string[];
     areaOfUses: string[];
+    areaOfUseObjects?: { name: string; firmId?: number; firmName?: string }[];
     allGroupHeads: string[];
 
     firmCompanyMap: Record<string, { companyName: string; companyAddress: string; destinationAddress: string; companyContactPerson?: string; billingAddress?: string; companyGstin?: string; companyPan?: string; }>;

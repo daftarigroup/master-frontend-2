@@ -142,7 +142,12 @@ export default () => {
     const [searchTermFirmName, setSearchTermFirmName] = useState('');
     // History: only the visible page comes from the server.
     // Follows the project selected in the header (falls back to the user's firm access for "All Projects").
-    const { effectivePermittedFirms: historyFirms } = useProject();
+    const {
+        effectivePermittedFirms: historyFirms,
+        selectedProject,
+        selectedProjectName,
+        isProjectSelected,
+    } = useProject();
     const history = useServerTable<IndentRecord>(
         (request) => fetchPaged(historyFirms, {}, request, (paging) => fetchIndentRecords(historyFirms, undefined, paging)),
         [historyFirms],
@@ -220,6 +225,42 @@ export default () => {
             ],
         },
     });
+
+    useEffect(() => {
+        if (isProjectSelected && selectedProjectName) {
+            form.setValue('firmName', selectedProjectName, { shouldValidate: true });
+            if (typeof selectedProject?.id === 'number') {
+                form.setValue('firmId', selectedProject.id);
+            }
+        } else {
+            form.setValue('firmName', '');
+            form.setValue('firmId', undefined);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isProjectSelected, selectedProjectName, selectedProject?.id, options?.firmObjects]);
+
+    const watchedFirmName = form.watch('firmName');
+    useEffect(() => {
+        const currentProducts = form.getValues('products') || [];
+        if (!watchedFirmName) {
+            currentProducts.forEach((_, idx) => {
+                form.setValue(`products.${idx}.areaOfUse`, '');
+            });
+            return;
+        }
+        const areaList = options?.areaOfUses || [];
+        const matchedObj = (options?.areaOfUseObjects || []).find(
+            (a: { name: string; firmName?: string }) =>
+                a.firmName && a.firmName.toLowerCase() === watchedFirmName.trim().toLowerCase()
+        );
+        const matchedArea = matchedObj?.name || (areaList.length === 1 ? areaList[0] : '');
+
+        if (matchedArea) {
+            currentProducts.forEach((_, idx) => {
+                form.setValue(`products.${idx}.areaOfUse`, matchedArea);
+            });
+        }
+    }, [watchedFirmName, options?.areaOfUses, options?.areaOfUseObjects, form]);
 
     const products = form.watch('products');
     const { fields, append, remove } = useFieldArray({

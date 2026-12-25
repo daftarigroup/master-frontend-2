@@ -1,6 +1,21 @@
 import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
+import { ToWords } from 'to-words';
 import sealImg from '@/assets/seal (2).png';
 import daftariImg from '@/assets/daftari2.png';
+
+const toWords = new ToWords({
+    localeCode: 'en-IN',
+    converterOptions: {
+        currency: true,
+        ignoreDecimal: false,
+        ignoreZeroCurrency: false,
+    },
+});
+
+const numberToIndianWords = (num: number): string => {
+    if (!Number.isFinite(num)) return 'Zero Rupees Only';
+    return toWords.convert(Math.abs(num));
+};
 
 const styles = StyleSheet.create({
     page: {
@@ -600,7 +615,23 @@ export default function PoojaPOFormat(props: POPdfProps) {
                     </View>
 
                     {/* Total */}
-                    <View style={styles.totalSection}>
+                    <View style={[styles.totalSection, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'stretch', gap: 10 }]}>
+                        <View style={{ flex: 1, border: '1 solid #000000', padding: 6, justifyContent: 'space-between' }}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 4 }}>
+                                <Text style={{ fontSize: 8, fontFamily: 'Helvetica-Bold' }}>Total Qty:</Text>
+                                <Text style={{ fontSize: 8, fontFamily: 'Helvetica-Bold' }}>
+                                    {items.reduce((sum, item) => sum + (Number(item.qty) || 0), 0).toLocaleString('en-IN')}
+                                </Text>
+                            </View>
+                            <View style={{ borderTop: '1 solid #000000', paddingTop: 4 }}>
+                                <Text style={{ fontSize: 7.5, fontFamily: 'Helvetica-Bold', marginBottom: 2 }}>
+                                    Grand Total (in Words):
+                                </Text>
+                                <Text style={{ fontSize: 7.5, lineHeight: 1.3 }}>
+                                    {numberToIndianWords(totalAmount)}
+                                </Text>
+                            </View>
+                        </View>
                         <View style={styles.totalBox}>
                             <View style={styles.totalRow}>
                                 <Text style={styles.totalLabel}>Total:</Text>
