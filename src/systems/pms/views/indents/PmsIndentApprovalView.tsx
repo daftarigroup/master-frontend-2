@@ -441,12 +441,20 @@ export default function PmsIndentApprovalView() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredHistory.map((row, idx) => {
+                      Array.from(
+                        filteredHistory
+                          .reduce((map, r, i) => {
+                            const key = String(r.id ?? r.indent_id ?? i);
+                            return map.set(key, [...(map.get(key) || []), r]);
+                          }, new Map<string, any[]>())
+                          .entries()
+                      ).map(([key, rows]: [string, any[]], idx) => {
+                        const row = rows[0];
                         const indentNo = row.indent_number || row.indentNo || `PI-${String(row.id || idx).padStart(4, '0')}`;
-                        const isApproved = row.status === 'Approved';
+                        
 
                         return (
-                          <TableRow key={`${row.id}-${idx}`} className="hover:bg-slate-50/70 transition-colors">
+                          <TableRow key={key} className="hover:bg-slate-50/70 transition-colors">
                             <TableCell className="font-semibold text-xs text-emerald-700 whitespace-nowrap">
                               {indentNo}
                             </TableCell>
@@ -459,20 +467,42 @@ export default function PmsIndentApprovalView() {
                             <TableCell className="text-xs text-slate-600">
                               {row.indenter_name || row.indenter || '-'}
                             </TableCell>
-                            <TableCell className="text-xs font-medium text-slate-900">{row.product_name || '-'}</TableCell>
-                            <TableCell className="text-xs text-right font-bold text-slate-900">{row.quantity ?? '-'}</TableCell>
-                            <TableCell className="text-xs text-slate-600">{row.uom || '-'}</TableCell>
+                            <TableCell className="text-xs font-medium text-slate-900">
+                              {rows.map((r: any, i: number) => (
+                                <div key={r.item_id ?? i} className="h-6 flex items-center whitespace-nowrap">
+                                  {r.product_name || '-'}
+                                </div>
+                              ))}
+                            </TableCell>
+                            <TableCell className="text-xs text-right font-bold text-slate-900">
+                              {rows.map((r: any, i: number) => (
+                                <div key={r.item_id ?? i} className="h-6 flex items-center whitespace-nowrap justify-end">
+                                  {r.quantity ?? '-'}
+                                </div>
+                              ))}
+                            </TableCell>
+                            <TableCell className="text-xs text-slate-600">
+                              {rows.map((r: any, i: number) => (
+                                <div key={r.item_id ?? i} className="h-6 flex items-center whitespace-nowrap">
+                                  {r.uom || '-'}
+                                </div>
+                              ))}
+                            </TableCell>
                             <TableCell className="text-xs">
-                              <Badge
-                                className={cn(
-                                  'text-[11px] font-semibold',
-                                  isApproved
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    : 'bg-rose-50 text-rose-700 border-rose-200'
-                                )}
-                              >
-                                {isApproved ? 'Approved' : 'Rejected'}
-                              </Badge>
+                              {rows.map((r: any, i: number) => (
+                                <div key={r.item_id ?? i} className="h-6 flex items-center whitespace-nowrap">
+                                  <Badge
+                                    className={cn(
+                                      'text-[11px] font-semibold',
+                                      r.status === 'Approved'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                                    )}
+                                  >
+                                    {r.status === 'Approved' ? 'Approved' : 'Rejected'}
+                                  </Badge>
+                                </div>
+                              ))}
                             </TableCell>
                             <TableCell className="text-xs text-slate-600 max-w-[200px] truncate" title={row.approval_remarks || row.remarks}>
                               {row.approval_remarks || row.remarks || '-'}
