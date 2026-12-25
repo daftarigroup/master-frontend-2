@@ -11,12 +11,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
 const inr = (v: any) => `₹${Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const unwrap = (res: any) => (Array.isArray(res) ? res : res?.data ?? []);
 const monthName = (y: number, m: number) => new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
 const thisMonth = () => new Date().toISOString().slice(0, 7);
+import { BillPaymentDialog, useBillPayments, money } from './BillPaymentDialog';
 
 export default function EquipmentBillingView() {
   const [tab, setTab] = useState<'new' | 'history'>('new');
@@ -33,6 +35,8 @@ export default function EquipmentBillingView() {
   const [preview, setPreview] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
   const [openBillId, setOpenBillId] = useState<number | null>(null);
+  const [payBill, setPayBill] = useState<any>(null);
+  const { paidOn, loaded: paymentsLoaded, reload: reloadPayments } = useBillPayments('EQUIPMENT');
 
   const load = async () => {
     setLoading(true);
@@ -131,7 +135,7 @@ export default function EquipmentBillingView() {
       {tab === 'new' && (
         <>
           <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-            <div className="px-4 py-3 bg-slate-50 border-b text-xs font-bold text-slate-700">1. Select equipment (with a Work Order)</div>
+            <div className="px-4 py-3 bg-slate-50 border-b text-xs font-bold text-slate-700">Select equipment (with a Work Order)</div>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -168,9 +172,14 @@ export default function EquipmentBillingView() {
             </Table>
           </div>
 
-          {sel && (
-            <div className="border border-slate-200 rounded-xl bg-white p-4 space-y-4">
-              <div className="text-xs font-bold text-slate-700">2. Month and rates for {sel.machine_name} ({sel.po_number})</div>
+          <Dialog open={!!sel} onOpenChange={(o) => { if (!o) { setSel(null); setPreview(null); } }}>
+            <DialogContent className="sm:max-w-5xl max-h-[90vh] overflow-y-auto" onInteractOutside={(e) => e.preventDefault()}>
+              {sel && (
+            <div className="min-w-0 space-y-4">
+              <DialogHeader>
+                <DialogTitle className="text-sm">Generate bill: {sel.machine_name} ({sel.po_number})</DialogTitle>
+                <DialogDescription className="text-xs">{sel.vendor_name} · {sel.project_name}</DialogDescription>
+              </DialogHeader>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                 <div className="space-y-1"><Label className="text-xs">Month</Label><Input type="month" value={month} onChange={(e) => { setMonth(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
                 <div className="space-y-1"><Label className="text-xs">Min hours / month</Label><Input type="number" min="1" step="any" value={minHours} onChange={(e) => { setMinHours(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
@@ -247,7 +256,9 @@ export default function EquipmentBillingView() {
                 </div>
               )}
             </div>
-          )}
+              )}
+            </DialogContent>
+          </Dialog>
         </>
       )}
 
@@ -256,12 +267,12 @@ export default function EquipmentBillingView() {
           <Table>
             <TableHeader>
               <TableRow>
-                {['Bill No', 'Month', 'Equipment', 'Work Order', 'Project', 'Actual', 'Min', 'Billable', 'Rate/Hr', 'Total', 'Status', ''].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}
+                {['Bill No', 'Month', 'Equipment', 'Work Order', 'Project', 'Actual', 'Min', 'Billable', 'Rate/Hr', 'Total', 'Paid', 'Balance', 'Status', 'Payment', ''].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}
               </TableRow>
             </TableHeader>
             <TableBody>
               {bills.length === 0 ? (
-                <TableRow><TableCell colSpan={12} className="h-24 text-center text-xs text-slate-500">No equipment bills yet.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={15} className="h-24 text-center text-xs text-slate-500">No equipment bills yet.</TableCell></TableRow>
               ) : bills.map((b) => (
                 <TableRow key={b.id} className="text-xs">
                   <TableCell>
@@ -282,13 +293,20 @@ export default function EquipmentBillingView() {
                   <TableCell className="font-bold">{b.billable_hours}</TableCell>
                   <TableCell>{inr(b.rate_per_hour)}</TableCell>
                   <TableCell className="font-bold text-emerald-700">{inr(b.total_amount)}</TableCell>
+                  <TableCell>{paymentsLoaded ? money(paidOn(b.id)) : '-'}</TableCell>
+                  <TableCell className="font-semibold text-rose-700">{paymentsLoaded ? money(Math.max(0, b.total_amount - paidOn(b.id))) : '-'}</TableCell>
                   <TableCell>{b.status}</TableCell>
+                  <TableCell>
+                    <button onClick={() => setPayBill(b)} className="px-2.5 py-1 rounded-md bg-purple-600 hover:bg-purple-700 text-white font-bold whitespace-nowrap">
+                      {paidOn(b.id) >= b.total_amount ? 'Paid' : paidOn(b.id) > 0 ? `Pay (${Math.floor((paidOn(b.id) * 100) / b.total_amount)}% done)` : 'Pay'}
+                    </button>
+                  </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <button onClick={() => setOpenBillId(b.id)} className="text-slate-500 hover:text-blue-700" title="View / download PDF">
                         <Eye className="w-3.5 h-3.5" />
                       </button>
-                      {b.status !== 'Applied' && (
+                      {b.status !== 'Applied' && paymentsLoaded && paidOn(b.id) === 0 && (
                         <button onClick={() => remove(b)} className="text-red-500" title="Delete bill"><Trash2 className="w-3.5 h-3.5" /></button>
                       )}
                     </div>
@@ -300,6 +318,10 @@ export default function EquipmentBillingView() {
         </div>
       )}
 
+      {payBill && (
+        <BillPaymentDialog billType="EQUIPMENT" billRef={payBill.id} title={payBill.bill_no} party={payBill.vendor_name}
+          onClose={() => setPayBill(null)} onChanged={reloadPayments} />
+      )}
       <EquipmentBillDocument billId={openBillId} onClose={() => setOpenBillId(null)} />
     </div>
   );
