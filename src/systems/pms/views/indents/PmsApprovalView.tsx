@@ -65,6 +65,17 @@ const groupRows = (rows: any[]) => {
   return Array.from(map.values());
 };
 
+// History: one row per indent and indent type
+const groupHistory = (rows: any[]) => {
+  const map = new Map<string, any>();
+  rows.forEach((r, i) => {
+    const key = `${r.id ?? r.indent_id ?? i}|${r.indent_type || 'Product'}`;
+    if (!map.has(key)) map.set(key, { ...r, group_key: key, rows: [] });
+    map.get(key).rows.push(r);
+  });
+  return Array.from(map.values());
+};
+
 // Vendors that quoted on the items of a group, one entry per vendor name
 const groupVendorList = (rows: any[]) => {
   const seen = new Map<string, any>();
@@ -317,22 +328,45 @@ export default function PmsApprovalView() {
                 <TableBody>
                   {loadingHistory || filteredHistory.length === 0
                     ? emptyRow(8, loadingHistory, 'No approvals recorded yet.')
-                    : filteredHistory.map((row, idx) => (
-                        <TableRow key={`${row.id}-${idx}`} className="hover:bg-slate-50/70">
+                    : groupHistory(filteredHistory).map((row, idx) => {
+                        const group = row;
+                        return (
+                        <TableRow key={group.group_key} className="hover:bg-slate-50/70">
                           <TableCell className="font-semibold text-xs text-violet-700 whitespace-nowrap">{no(row, idx)}</TableCell>
                           <TableCell className="text-xs text-slate-600 whitespace-nowrap">{formatDate(row.indent_date || row.date || row.created_at)}</TableCell>
                           <TableCell className="text-xs font-medium text-slate-800">{row.project_name || '-'}</TableCell>
-                          <TableCell className="text-xs font-medium text-slate-900">{row.product_name || '-'}</TableCell>
-                          <TableCell className="text-xs text-right font-bold text-slate-900">{row.quantity ?? '-'}</TableCell>
-                          <TableCell className="text-xs font-semibold text-slate-800">{row.approved_vendor_name || '-'}</TableCell>
-                          <TableCell className="text-xs text-right font-bold text-emerald-700">{row.approved_rate ? `₹${Number(row.approved_rate).toLocaleString('en-IN')}` : '-'}</TableCell>
+                          <TableCell className="text-xs font-medium text-slate-900">
+                            {group.rows.map((r: any, i: number) => (
+                              <div key={r.item_id ?? i} className="h-6 flex items-center whitespace-nowrap">{r.product_name || '-'}</div>
+                            ))}
+                          </TableCell>
+                          <TableCell className="text-xs text-right font-bold text-slate-900">
+                            {group.rows.map((r: any, i: number) => (
+                              <div key={r.item_id ?? i} className="h-6 flex items-center whitespace-nowrap justify-end">{r.quantity ?? '-'}</div>
+                            ))}
+                          </TableCell>
+                          <TableCell className="text-xs font-semibold text-slate-800">
+                            {group.rows.map((r: any, i: number) => (
+                              <div key={r.item_id ?? i} className="h-6 flex items-center whitespace-nowrap">{r.approved_vendor_name || '-'}</div>
+                            ))}
+                          </TableCell>
+                          <TableCell className="text-xs text-right font-bold text-emerald-700">
+                            {group.rows.map((r: any, i: number) => (
+                              <div key={r.item_id ?? i} className="h-6 flex items-center whitespace-nowrap justify-end">{r.approved_rate ? `₹${Number(r.approved_rate).toLocaleString('en-IN')}` : '-'}</div>
+                            ))}
+                          </TableCell>
                           <TableCell className="text-xs">
-                            <Badge className={cn('text-[11px] font-semibold border', row.approval_status === 'Rejected' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200')}>
-                              {row.approval_status === 'Rejected' ? 'Rejected' : 'Approved'}
-                            </Badge>
+                            {group.rows.map((r: any, i: number) => (
+                              <div key={r.item_id ?? i} className="h-6 flex items-center whitespace-nowrap">
+                                <Badge className={cn('text-[11px] font-semibold border', r.approval_status === 'Rejected' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200')}>
+                                  {r.approval_status === 'Rejected' ? 'Rejected' : 'Approved'}
+                                </Badge>
+                              </div>
+                            ))}
                           </TableCell>
                         </TableRow>
-                      ))}
+                        );
+                      })}
                 </TableBody>
               </Table>
             </CardContent>

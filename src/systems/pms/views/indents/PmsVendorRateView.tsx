@@ -759,6 +759,7 @@ export default function PmsVendorRateView() {
               uom: it.uom,
               expected_date: it.expected_date,
               specifications: it.specifications,
+              indent_type: it.indent_type,
               vendors: it.vendors || ind.vendors || [],
             });
           });
@@ -1227,19 +1228,15 @@ export default function PmsVendorRateView() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredHistory.map((row, idx) => {
+                      groupRows(filteredHistory).map((group, idx) => {
+                        const row = group.rows[0];
                         const indentNo = row.indent_number || row.indentNo || `PI-${String(row.id || idx).padStart(4, '0')}`;
-                        const quotesCount = Array.isArray(row.vendors) ? row.vendors.length : 1;
-                        let minRate = '-';
-                        if (Array.isArray(row.vendors) && row.vendors.length > 0) {
-                          const rates = row.vendors.map((v: any) => Number(v.rate)).filter((r: number) => !isNaN(r) && r > 0);
-                          if (rates.length > 0) {
-                            minRate = `₹${Math.min(...rates).toLocaleString('en-IN')}`;
-                          }
-                        }
+                        const quotesCount = new Set(
+                          group.rows.flatMap((r: any) => (r.vendors || []).map((v: any) => String(v.vendor_name || '').trim().toLowerCase()))
+                        ).size;
 
                         return (
-                          <TableRow key={`${row.id}-${idx}`} className="hover:bg-slate-50/70 transition-colors">
+                          <TableRow key={group.group_key} className="hover:bg-slate-50/70 transition-colors">
                             <TableCell className="font-semibold text-xs text-sky-700 whitespace-nowrap">
                               {indentNo}
                             </TableCell>
@@ -1249,9 +1246,21 @@ export default function PmsVendorRateView() {
                             <TableCell className="text-xs font-medium text-slate-800">
                               {row.project_name || row.projectName || '-'}
                             </TableCell>
-                            <TableCell className="text-xs font-medium text-slate-900">{row.product_name || '-'}</TableCell>
-                            <TableCell className="text-xs text-right font-bold text-slate-900">{row.quantity ?? '-'}</TableCell>
-                            <TableCell className="text-xs text-slate-600">{row.uom || '-'}</TableCell>
+                            <TableCell className="text-xs font-medium text-slate-900">
+                              {group.rows.map((r: any) => (
+                                <div key={r.item_id} className="py-0.5 whitespace-nowrap">{r.product_name || '-'}</div>
+                              ))}
+                            </TableCell>
+                            <TableCell className="text-xs text-right font-bold text-slate-900">
+                              {group.rows.map((r: any) => (
+                                <div key={r.item_id} className="py-0.5 whitespace-nowrap">{r.quantity ?? '-'}</div>
+                              ))}
+                            </TableCell>
+                            <TableCell className="text-xs text-slate-600">
+                              {group.rows.map((r: any) => (
+                                <div key={r.item_id} className="py-0.5 whitespace-nowrap">{r.uom || '-'}</div>
+                              ))}
+                            </TableCell>
                             <TableCell className="text-xs text-center font-bold text-slate-700">
                               <Badge variant="outline" className="text-xs">
                                 {quotesCount} Quotes
