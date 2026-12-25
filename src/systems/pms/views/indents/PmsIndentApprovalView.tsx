@@ -113,6 +113,7 @@ export default function PmsIndentApprovalView() {
               ...ind,
               item_id: it.id || idx,
               status: it.indent_status || ind.status,
+              indent_type: it.indent_type,
               group_head: it.group_head,
               area_of_use: it.area_of_use,
               product_name: it.product_name,
@@ -444,7 +445,8 @@ export default function PmsIndentApprovalView() {
                       Array.from(
                         filteredHistory
                           .reduce((map, r, i) => {
-                            const key = String(r.id ?? r.indent_id ?? i);
+                            // Product, Equipment and SubContractor lines stay in separate rows
+                            const key = `${r.id ?? r.indent_id ?? i}|${r.indent_type || 'Product'}`;
                             return map.set(key, [...(map.get(key) || []), r]);
                           }, new Map<string, any[]>())
                           .entries()
