@@ -42,6 +42,7 @@ export interface MasterData {
     destinationAddress: string;
     companyContactPerson: string;
     areaOfUses: string[];
+    areaOfUseObjects?: { name: string; firmId?: number; firmName?: string }[];
     allGroupHeads: string[];
     siteEngineers: { name: string; number: string; email: string; firmId?: number; firmName?: string }[];
     contractors: { contractorName: string; contractorGstin: string; contractorAddress: string; contractorEmail: string; responsiblePerson: string; location: string; phone: string; firmId?: number; firmName?: string }[];
@@ -182,6 +183,13 @@ export async function fetchMasterOptions(permittedFirms?: string[]): Promise<Mas
 
         const uoms: string[] = Array.from(new Set<string>((uomData || []).map((u: any) => String(u.name || '').trim()).filter(Boolean)));
         const areaOfUses: string[] = Array.from(new Set<string>((aouData || []).map((a: any) => String(a.name || '').trim()).filter(Boolean)));
+        const areaOfUseObjects = (aouData || [])
+            .map((a: any) => ({
+                name: String(a.name || '').trim(),
+                firmId: a.firm_id ? Number(a.firm_id) : undefined,
+                firmName: a.firm_name ? String(a.firm_name).trim() : undefined,
+            }))
+            .filter((a: { name: string }) => Boolean(a.name));
         const allGroupHeads: string[] = Array.from(new Set<string>((ghData || []).map((g: any) => String(g.name || '').trim()).filter(Boolean)));
         const departments: string[] = Array.from(new Set<string>((departmentData || []).map((d: any) => String(d.name || '').trim()).filter(Boolean)));
         const defaultTerms: string[] = Array.from(new Set<string>((defaultTermsData || []).map((t: any) => String(t.term_text || '').trim()).filter(Boolean)));
@@ -258,6 +266,7 @@ export async function fetchMasterOptions(permittedFirms?: string[]): Promise<Mas
             destinationAddress: primaryCompany?.destination_address || primaryCompany?.address || firstCompany?.destination_address || '',
             companyContactPerson: primaryCompany?.contact_person || firstCompany?.contact_person || '',
             areaOfUses,
+            areaOfUseObjects,
             siteEngineers,
             contractors,
             siteLocations,

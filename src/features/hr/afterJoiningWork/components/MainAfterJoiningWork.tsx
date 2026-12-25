@@ -723,9 +723,60 @@ function ChecklistModal({
                 marginBottom: 4,
               }}
             >
+              Emp Code
+            </p>
+            <p style={{ fontSize: 13, fontWeight: 700, color: T.fg }}>
+              {emp.empCode || (emp as any).emp_code || '-'}
+            </p>
+          </div>
+          <div>
+            <p
+              style={{
+                fontSize: 10,
+                fontWeight: 600,
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
+                color: T.mutedFg,
+                marginBottom: 4,
+              }}
+            >
               Employee
             </p>
             <p style={{ fontSize: 13, fontWeight: 700, color: T.fg }}>{emp.name}</p>
+          </div>
+          <div>
+            <p
+              style={{
+                fontSize: 10,
+                fontWeight: 600,
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
+                color: T.mutedFg,
+                marginBottom: 4,
+              }}
+            >
+              Phone
+            </p>
+            <p style={{ fontSize: 13, fontWeight: 700, color: T.fg }}>
+              {emp.phone || '-'}
+            </p>
+          </div>
+          <div>
+            <p
+              style={{
+                fontSize: 10,
+                fontWeight: 600,
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
+                color: T.mutedFg,
+                marginBottom: 4,
+              }}
+            >
+              Work Location
+            </p>
+            <p style={{ fontSize: 13, fontWeight: 700, color: T.fg }}>
+              {emp.workLocation || (emp as any).work_location || '-'}
+            </p>
           </div>
           <div>
             <p

@@ -283,10 +283,6 @@ const SlipPanel = ({
             <View style={styles.bodyContent}>
                 <View style={[styles.infoGrid, isCompact ? { padding: 3.5, marginBottom: 3 } : {}]}>
                     <View style={styles.infoItem}>
-                        <Text style={styles.label}>ISSUE NUMBER</Text>
-                        <Text style={styles.value}>{issueNumber}</Text>
-                    </View>
-                    <View style={styles.infoItem}>
                         <Text style={styles.label}>DATE</Text>
                         <Text style={styles.value}>{date}</Text>
                     </View>
@@ -313,10 +309,6 @@ const SlipPanel = ({
                                 <Text style={styles.label}>ISSUED BY</Text>
                                 <Text style={styles.value}>{issuePersonName || '-'}</Text>
                             </View>
-                            <View style={styles.infoItemFull}>
-                                <Text style={styles.label}>ISSUE REMARKS</Text>
-                                <Text style={styles.value}>{remarks || '-'}</Text>
-                            </View>
                         </>
                     ) : isMaintenance ? (
                         <>
@@ -331,10 +323,6 @@ const SlipPanel = ({
                             <View style={styles.infoItem}>
                                 <Text style={styles.label}>ISSUED BY</Text>
                                 <Text style={styles.value}>{issuePersonName || '-'}</Text>
-                            </View>
-                            <View style={styles.infoItemFull}>
-                                <Text style={styles.label}>ISSUE REMARKS</Text>
-                                <Text style={styles.value}>{remarks || '-'}</Text>
                             </View>
                         </>
                     ) : (
@@ -354,10 +342,6 @@ const SlipPanel = ({
                             <View style={styles.infoItem}>
                                 <Text style={styles.label}>{isReturn ? 'RETURN PERSON' : 'ISSUE PERSON'}</Text>
                                 <Text style={styles.value}>{isReturn ? returnPersonName : issuePersonName || '-'}</Text>
-                            </View>
-                            <View style={styles.infoItem}>
-                                <Text style={styles.label}>ISSUE REMARKS</Text>
-                                <Text style={styles.value}>{remarks || '-'}</Text>
                             </View>
                         </>
                     )}
@@ -379,25 +363,27 @@ const SlipPanel = ({
                 <View style={styles.table}>
                     <View style={[styles.tableHeader, isCompact ? { padding: 3 } : {}]}>
                         <Text style={styles.colSr}>#</Text>
-                        <View style={[styles.colMain, !isReturn ? { width: '45%' } : {}]}>
+                        <Text style={{ width: '15%', fontSize: 6.5, paddingHorizontal: 4 }}>ISSUE NO.</Text>
+                        <View style={[styles.colMain, !isReturn ? { width: '30%', paddingRight: 4 } : { width: '23%', paddingRight: 4 }]}>
                             <Text>{isDiesel ? 'ITEM DESCRIPTION' : isMaintenance ? 'PART / ITEM' : 'MATERIAL / PRODUCT'}</Text>
                         </View>
-                        <Text style={[styles.colQty, isReturn ? { width: '13%' } : {}]}>{isDiesel ? 'QUANTITY' : 'ISSUE QTY'}</Text>
+                        <Text style={[styles.colQty, { paddingHorizontal: 3 }, isReturn ? { width: '13%' } : {}]}>{isDiesel ? 'QUANTITY' : 'ISSUE QTY'}</Text>
                         {isReturn && <Text style={styles.colReturnQty}>RETURN QTY</Text>}
-                        <Text style={styles.colUom}>UOM</Text>
+                        <Text style={[styles.colUom, { paddingHorizontal: 3 }]}>UOM</Text>
                         <Text style={styles.colRemark}>ISSUE REMARK</Text>
                     </View>
 
                     {products.map((p, i) => (
                         <View key={i} style={[styles.tableRow, isCompact ? { padding: 2.5 } : {}]}>
                             <Text style={styles.colSr}>{(startSr || 1) + i}</Text>
-                            <View style={[styles.colMain, !isReturn ? { width: '45%' } : {}]}>
+                            <Text style={{ width: '15%', fontSize: 6.5, paddingHorizontal: 4 }}>{issueNumber}</Text>
+                            <View style={[styles.colMain, !isReturn ? { width: '30%', paddingRight: 4 } : { width: '23%', paddingRight: 4 }]}>
                                 <Text style={{ fontFamily: 'Helvetica-Bold' }}>{p.productName}</Text>
                                 <Text style={styles.specText}>Group: {p.groupHead}</Text>
                             </View>
-                            <Text style={[styles.colQty, isReturn ? { width: '13%' } : {}]}>{p.quantity}</Text>
+                            <Text style={[styles.colQty, { paddingHorizontal: 3 }, isReturn ? { width: '13%' } : {}]}>{p.quantity}</Text>
                             {isReturn && <Text style={styles.colReturnQty}>{p.rejectedDamageQty ?? (rejectedDamageQty || 0)}</Text>}
-                            <Text style={styles.colUom}>{p.uom}</Text>
+                            <Text style={[styles.colUom, { paddingHorizontal: 3 }]}>{p.uom}</Text>
                             <Text style={styles.colRemark}>{p.remarks || remarks || '-'}</Text>
                         </View>
                     ))}

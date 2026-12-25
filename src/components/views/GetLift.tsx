@@ -121,6 +121,7 @@ interface HistoryData {
 
 interface AuthUser {
     username?: string;
+    role?: string;
     firmNameMatch?: string;
     firm_access?: string[];
     receiveItemAction?: boolean;
@@ -195,6 +196,9 @@ function InlineDeliveryDate({
 
 export default function GetPurchase() {
     const { user } = useAuth() as { user: AuthUser };
+    const isSuperAdmin =
+        user?.role?.toUpperCase() === 'SUPER_ADMIN' ||
+        user?.role?.toLowerCase() === 'superadmin';
     const { effectivePermittedFirms } = useProject();
     const { updateAll } = useSheets();
     const [selectedIndent, setSelectedIndent] = useState<GetPurchaseData | null>(null);
@@ -1184,7 +1188,7 @@ export default function GetPurchase() {
                 // Process each item in the product list
                 for (const item of values.items) {
                     const liftQty = Number(item.liftQty) || 0;
-                    const cancelQty = Number(item.cancelQty) || 0;
+                    const cancelQty = isSuperAdmin ? (Number(item.cancelQty) || 0) : 0;
 
                     const itemFirmId = item.firm_id ?? selectedIndent?.firm_id ?? null;
 
@@ -1467,7 +1471,7 @@ export default function GetPurchase() {
                                                 <th className="px-4 py-3 text-right font-semibold bg-muted">Eff. Rate</th>
                                                 <th className="px-4 py-3 text-right font-semibold bg-muted">Pending Qty</th>
                                                 <th className="px-4 py-3 text-right font-semibold w-32 bg-muted">Lift Qty</th>
-                                                <th className="px-4 py-3 text-right font-semibold w-32 bg-muted">Cancel Qty</th>
+                                                {isSuperAdmin && <th className="px-4 py-3 text-right font-semibold w-32 bg-muted">Cancel Qty</th>}
                                                 <th className="px-4 py-3 text-right font-semibold bg-muted">Amount</th>
                                                 <th className="px-4 py-3 text-center font-semibold w-16 bg-muted">Action</th>
                                             </tr>
@@ -1522,6 +1526,7 @@ export default function GetPurchase() {
                                                             />
                                                         </td>
                                                         <td className="px-4 py-3 text-right">
+                                                        {isSuperAdmin && (
                                                             <FormField
                                                                 control={form.control}
                                                                 name={`items.${index}.cancelQty`}
@@ -1543,6 +1548,7 @@ export default function GetPurchase() {
                                                                     </FormItem>
                                                                 )}
                                                             />
+                                                        )}
                                                         </td>
                                                         <td className="px-4 py-3 text-right font-medium whitespace-nowrap text-primary">
                                                             ₹ {amount.toLocaleString()}
