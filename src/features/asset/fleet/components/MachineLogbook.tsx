@@ -101,7 +101,7 @@ function UsageRows({ rows, unit, onVoid }: { rows: UsageLog[]; unit: string; onV
   );
 }
 
-function Body({ h, onVoid }: { h: MachineHistory; onVoid: (t: NonNullable<VoidTarget>) => void }) {
+function Body({ h, onVoid, tabKey }: { h: MachineHistory; onVoid: (t: NonNullable<VoidTarget>) => void; tabKey: string }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const unit = UNIT_LABEL[h.machine.readingUnit];
   const eff = h.efficiency;
@@ -109,7 +109,7 @@ function Body({ h, onVoid }: { h: MachineHistory; onVoid: (t: NonNullable<VoidTa
   const noMeter = h.machine.readingUnit === 'NONE';
   const dieselTotal = h.diesel.reduce((a, d) => a + d.litres, 0);
 
-  const tabParam = searchParams.get('tab');
+  const tabParam = searchParams.get(tabKey);
   const allowedTabs = noMeter ? ['diesel', 'legacy'] : ['usage', 'diesel', 'flags', 'legacy'];
   const defaultTab = noMeter ? 'diesel' : 'usage';
   const activeTab = tabParam && allowedTabs.includes(tabParam) ? tabParam : defaultTab;
@@ -149,7 +149,7 @@ function Body({ h, onVoid }: { h: MachineHistory; onVoid: (t: NonNullable<VoidTa
           setSearchParams(
             (prev) => {
               const next = new URLSearchParams(prev);
-              next.set('tab', val);
+              next.set(tabKey, val);
               return next;
             },
             { replace: true }
@@ -219,8 +219,10 @@ function Body({ h, onVoid }: { h: MachineHistory; onVoid: (t: NonNullable<VoidTa
   );
 }
 
-export function MachineLogbook() {
-  const { machineId } = useParams();
+export function MachineLogbook({ machineId: embeddedId }: { machineId?: string } = {}) {
+  const params = useParams();
+  const machineId = embeddedId ?? params.machineId;
+  const embedded = !!embeddedId;
   const [from, setFrom] = useState('');
   const [to, setTo] = useState(istToday());
   const q = useMachineHistory(machineId, { from: from || undefined, to: to || undefined });
@@ -245,7 +247,7 @@ export function MachineLogbook() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        {!embedded && <div className="flex items-center gap-3">
           <Button asChild variant="ghost" size="icon" aria-label="Back">
             <Link to="/asset/work-logs"><ArrowLeft className="size-4" /></Link>
           </Button>
@@ -256,7 +258,7 @@ export function MachineLogbook() {
             </h1>
             <p className="text-xs text-muted-foreground">Meter readings and diesel for this machine</p>
           </div>
-        </div>
+        </div>}
         <div className="flex items-end gap-2">
           <div className="space-y-1">
             <Label className="text-[11px]">From</Label>
@@ -274,7 +276,7 @@ export function MachineLogbook() {
 
       {q.isLoading && <Card className="p-6 text-center text-sm text-muted-foreground">Loading…</Card>}
       {q.isError && <Card className="p-4 text-sm text-destructive">{apiErrorMessage(q.error, 'Could not load this machine')}</Card>}
-      {h && <Body h={h} onVoid={setTarget} />}
+      {h && <Body h={h} onVoid={setTarget} tabKey={embedded ? 'log' : 'tab'} />}
 
       <Dialog open={!!target} onOpenChange={(o) => !o && setTarget(null)}>
         <DialogContent>

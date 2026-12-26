@@ -635,11 +635,11 @@ const SYSTEM_HIERARCHY: SystemConfig[] = [
     },
     {
         id: 'asset',
-        name: 'Asset Management System',
+        name: 'Assets & Maintenance',
         badgeBg: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-200 dark:border-sky-800',
-        badgeText: 'Asset Module',
+        badgeText: 'Asset & Maintenance',
         icon: <Box className="size-5 text-sky-500" />,
-        description: 'Fixed asset registers, barcode/QR asset tags, equipment valuations, and capital lifecycle tracking',
+        description: 'Asset and equipment registers, work and diesel logs, work orders, service schedules, documents and cost',
         pages: [
             {
                 id: 'asset_dashboard',
@@ -703,6 +703,62 @@ const SYSTEM_HIERARCHY: SystemConfig[] = [
                 description: 'See equipment cost, rates, rental amounts and fuel value (spend tiles, Cost Tracking, cost exports). Admins always have it; operators and store-keepers should not',
                 viewKeys: ['assetCost'],
                 editKeys: ['assetCost'],
+            },
+            {
+                id: 'maint_dash',
+                name: 'Maintenance Dashboard',
+                description: 'Fleet health metrics, MTBF/MTTR KPIs, active tasks, and service alerts',
+                viewKeys: ['maintDash'],
+                editKeys: ['maintDash'],
+            },
+            {
+                id: 'maint_machines',
+                name: 'Equipment Master (All Machines)',
+                description: 'Central machinery database, ownership status (owned/hired), specs, and QR codes',
+                viewKeys: ['maintMachines'],
+                editKeys: ['maintMachines'],
+            },
+            {
+                id: 'maint_records',
+                name: 'Service Schedule',
+                description: 'Per-machine service due, schedule, checklist, service history, documents and parts used. Also open to anyone with Equipment Master',
+                viewKeys: ['maintRecords'],
+                editKeys: ['maintRecords'],
+            },
+            {
+                id: 'maint_assignments',
+                name: 'Assignment Status',
+                description: 'Which project each machine works for, operators, site transfers and the availability timeline. Also open to anyone with Equipment Master',
+                viewKeys: ['maintAssignments'],
+                editKeys: ['maintAssignments'],
+            },
+            {
+                id: 'maint_work_orders',
+                name: 'Work Orders',
+                description: 'Scheduled, breakdown and repair work orders with Assigned To and Responsible Person. Also granted by the older Tasks / Plans / Repair permissions',
+                viewKeys: ['maintWorkOrders'],
+                editKeys: ['maintWorkOrders'],
+            },
+            {
+                id: 'maint_add_machine',
+                name: 'Add Machine',
+                description: 'Register new machinery, specifications, warranty, and initial meter reading',
+                viewKeys: ['maintAddMachine'],
+                editKeys: ['maintAddMachine'],
+            },
+            {
+                id: 'maint_pending',
+                name: 'Pending Approvals',
+                description: 'Review and verify completed service tasks and approve work order closures',
+                viewKeys: ['maintPending'],
+                editKeys: ['maintPending'],
+            },
+            {
+                id: 'maint_reports',
+                name: 'Maintenance Reports',
+                description: 'Machine utilization trends, maintenance cost breakdowns, and compliance reports',
+                viewKeys: ['maintReports'],
+                editKeys: ['maintReports'],
             },
         ]
     },
@@ -806,72 +862,6 @@ const SYSTEM_HIERARCHY: SystemConfig[] = [
                 editKeys: ['pmsShareLogs'],
             },
         ],
-    },
-    {
-        id: 'maintenance',
-        name: 'Maintenance & Repair System',
-        badgeBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
-        badgeText: 'Maintenance Module',
-        icon: <Wrench className="size-5 text-emerald-500" />,
-        description: 'Equipment master, preventive schedules, work order assignments, daily machine logs, and breakdowns',
-        pages: [
-            {
-                id: 'maint_dash',
-                name: 'Maintenance Dashboard',
-                description: 'Fleet health metrics, MTBF/MTTR KPIs, active tasks, and service alerts',
-                viewKeys: ['maintDash'],
-                editKeys: ['maintDash'],
-            },
-            {
-                id: 'maint_machines',
-                name: 'Equipment Master (All Machines)',
-                description: 'Central machinery database, ownership status (owned/hired), specs, and QR codes',
-                viewKeys: ['maintMachines'],
-                editKeys: ['maintMachines'],
-            },
-            {
-                id: 'maint_records',
-                name: 'Maintenance Records',
-                description: 'Per-machine service due, schedule, checklist, service history, documents and parts used. Also open to anyone with Equipment Master',
-                viewKeys: ['maintRecords'],
-                editKeys: ['maintRecords'],
-            },
-            {
-                id: 'maint_assignments',
-                name: 'Assignment Status',
-                description: 'Which project each machine works for, operators, site transfers and the availability timeline. Also open to anyone with Equipment Master',
-                viewKeys: ['maintAssignments'],
-                editKeys: ['maintAssignments'],
-            },
-            {
-                id: 'maint_work_orders',
-                name: 'Work Orders',
-                description: 'Scheduled, breakdown and repair work orders with Assigned To and Responsible Person. Also granted by the older Tasks / Plans / Repair permissions',
-                viewKeys: ['maintWorkOrders'],
-                editKeys: ['maintWorkOrders'],
-            },
-            {
-                id: 'maint_add_machine',
-                name: 'Add Machine',
-                description: 'Register new machinery, specifications, warranty, and initial meter reading',
-                viewKeys: ['maintAddMachine'],
-                editKeys: ['maintAddMachine'],
-            },
-            {
-                id: 'maint_pending',
-                name: 'Pending Approvals',
-                description: 'Review and verify completed service tasks and approve work order closures',
-                viewKeys: ['maintPending'],
-                editKeys: ['maintPending'],
-            },
-            {
-                id: 'maint_reports',
-                name: 'Maintenance Reports',
-                description: 'Machine utilization trends, maintenance cost breakdowns, and compliance reports',
-                viewKeys: ['maintReports'],
-                editKeys: ['maintReports'],
-            },
-        ]
     },
 ];
 
@@ -1317,6 +1307,10 @@ export default function ManageUsers() {
                 });
                 if (systemHasAccess) {
                     activeSystemAccess.push(system.id);
+                    // the merged card still records maintenance access under its own id
+                    if (system.id === 'asset' && Object.keys(activePageAccess).some((k) => k.startsWith('maint_'))) {
+                        activeSystemAccess.push('maintenance');
+                    }
                 }
             });
         }

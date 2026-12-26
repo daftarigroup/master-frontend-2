@@ -6,6 +6,7 @@ import { pmsApi as pmsGeneric } from '../services/pmsApi';
 import { formatDateForInput } from './pmsHelpers';
 import { withBackFillingValues } from './backFillingCalc';
 import { track, syncFail, externalize } from './pmsSync';
+import { rememberPage } from '@/lib/activityPage';
 
 // Minor creations still in flight: the server rejects data for a minor it does not have yet
 const pendingMinors = new Map<string, Promise<any>>();
@@ -67,8 +68,14 @@ const swapInStore = (from: string, to: string) => {
 };
 
 // Sends one record to the server (files go to S3 first). A failure tells the user and reloads the server's copy.
-const push = (what: string, record: any, scope: { project?: string; kind?: string }, send: (prepared: any) => Promise<any>): Promise<any> =>
-  track((async () => send(await externalize(record, scope, swapInStore))) ()).catch(err => syncFail(what, err));
+const push = (what: string, record: any, scope: { project?: string; kind?: string }, send: (prepared: any) => Promise<any>): Promise<any> => {
+  const page = window.location.pathname; // read now: the screen may change before the request goes out
+  return track((async () => {
+    const prepared = await externalize(record, scope, swapInStore);
+    rememberPage(prepared, page);
+    return send(prepared);
+  })()).catch(err => syncFail(what, err));
+};
 
 // Initialize default sample data or sync from API
 export const initializeStorage = async (): Promise<void> => {

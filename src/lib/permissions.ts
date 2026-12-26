@@ -5,9 +5,8 @@ export { GATEKEY_TO_PAGE_ID, PAGE_ID_TO_GATEKEY };
 
 export const SYSTEM_PREFIXES: Record<string, string[]> = {
     hr: ['hr_'],
-    asset: ['asset_'],
-    maintenance: ['maint_'],
-    repair: ['repair_'],
+    // Assets, Maintenance and Repair are one system
+    asset: ['asset_', 'maint_', 'repair_'],
     document: ['doc_'],
     petty_cash: ['petty_cash_'],
     checklist: ['checklist_'],
@@ -43,15 +42,6 @@ export const SYSTEM_PREFIXES: Record<string, string[]> = {
  * Helper function to check if a user has access to a specific system module
  */
 export function hasSystemAccess(
-    user: UserPermissions | null | undefined,
-    systemId: string
-): boolean {
-    if (hasSystemAccessDirect(user, systemId)) return true;
-    // Repair was merged into Maintenance & Repair: access to either opens the merged system.
-    return systemId === 'maintenance' && hasSystemAccessDirect(user, 'repair');
-}
-
-function hasSystemAccessDirect(
     user: UserPermissions | null | undefined,
     systemId: string
 ): boolean {
@@ -144,6 +134,12 @@ export function hasPageAccess(
     const ids = id === 'store_issue' ? ['store_issue', 'store_issue_asset', 'store_issue_maintenance']
         // whoever holds Leave Approval can also apply leave
         : id === 'hr_apply_leave' ? ['hr_apply_leave', 'hr_leave']
+        // one Equipment list: either of the two old list pages opens it
+        : id === 'asset_equipment' ? ['asset_equipment', 'maint_machines']
+        // the Equipment screen also holds onboarding and the Add button
+        // one Dashboard; its sections follow the two old dashboard permissions
+        : id === 'dashboardHub' ? ['asset_dashboard', 'maint_dash']
+        : id === 'equipmentHub' ? ['asset_equipment', 'maint_machines', 'maint_add_machine', 'asset_onboarding']
         : [id];
     return ids.some((pid) => {
         const mode = toMode(access[pid]);

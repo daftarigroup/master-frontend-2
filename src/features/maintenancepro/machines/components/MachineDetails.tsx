@@ -52,6 +52,8 @@ import { MachinePartDetailsModal } from './MachinePartDetailsModal';
 
 interface MachineDetailsProps {
   id?: string;
+  /** Embedded in the equipment page: show only these sections, without this page's header and tab bar */
+  sections?: TabId[];
 }
 
 const formatDate = (dateString: string | null | undefined) => {
@@ -119,7 +121,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
   { id: 'analytics', label: 'Analytics', icon: <BarChart2 size={14} /> },
 ];
 
-export default function MachineDetails({ id: propId }: MachineDetailsProps = {}) {
+export default function MachineDetails({ id: propId, sections }: MachineDetailsProps = {}) {
   const { id: paramId } = useParams<{ id: string }>();
   const id = propId || paramId || '';
   const { data: machine, isLoading, error: queryError, isError } = useMachineDetails(id);
@@ -196,6 +198,7 @@ export default function MachineDetails({ id: propId }: MachineDetailsProps = {})
     );
   }
 
+  const show = (tabId: TabId) => (sections ? sections.includes(tabId) : activeTab === tabId);
   const statusStyle = STATUS_BADGE[machine.status] ?? STATUS_BADGE.IDLE;
   const repairCount = machine._count?.breakdownReports ?? 0;
   const healthScore = getHealthScore(machine.status, repairCount);
@@ -213,7 +216,9 @@ export default function MachineDetails({ id: propId }: MachineDetailsProps = {})
   const CHART_COLORS = ['#0ea5e9', '#10b981', '#f59e0b', '#ef4444'];
 
   return (
-    <div className="space-y-6 p-4 sm:px-6">
+    <div className={sections ? 'space-y-6' : 'space-y-6 p-4 sm:px-6'}>
+      {!sections && (
+      <>
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 overflow-x-auto">
         <button
@@ -297,9 +302,12 @@ export default function MachineDetails({ id: propId }: MachineDetailsProps = {})
         </div>
       </div>
 
+      </>
+      )}
+
       {/* Tabs */}
       <div className="overflow-hidden bg-card rounded-2xl shadow-lg border border-border">
-        <div className="border-b border-border">
+        {!sections && <div className="border-b border-border">
           <nav className="flex -mb-px overflow-x-auto">
             {TABS.map((tab) => (
               <button
@@ -317,11 +325,11 @@ export default function MachineDetails({ id: propId }: MachineDetailsProps = {})
               </button>
             ))}
           </nav>
-        </div>
+        </div>}
 
         <div className="p-6">
           {/* ── OVERVIEW ── */}
-          {activeTab === 'overview' && (
+          {show('overview') && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                 {/* Machine Information */}
@@ -489,7 +497,7 @@ export default function MachineDetails({ id: propId }: MachineDetailsProps = {})
           )}
 
           {/* ── MAINTENANCE (Image 3 Style) ── */}
-          {activeTab === 'maintenance' && (
+          {show('maintenance') && (
             <div className="space-y-5">
               {(() => {
                 const woTasks = (machine.workOrders ?? []).filter(
@@ -982,7 +990,7 @@ export default function MachineDetails({ id: propId }: MachineDetailsProps = {})
             })()}
 
           {/* ── REPAIR HISTORY ── */}
-          {activeTab === 'repairs' && (
+          {show('repairs') && (
             <div className="space-y-6">
               <h3 className="text-base font-semibold text-foreground">Repair History</h3>
 
@@ -1122,7 +1130,7 @@ export default function MachineDetails({ id: propId }: MachineDetailsProps = {})
           )}
 
           {/* ── PARTS ── */}
-          {activeTab === 'parts' && (
+          {show('parts') && (
             <div className="space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="text-base font-semibold text-foreground">Components & Parts</h3>
@@ -1242,7 +1250,7 @@ export default function MachineDetails({ id: propId }: MachineDetailsProps = {})
           )}
 
           {/* ── PURCHASES & ASSETS ── */}
-          {activeTab === 'purchases' &&
+          {show('purchases') &&
             (() => {
               const fromStore = !!machine.storeCheckIn;
               const purchasePrice = machine.purchasePrice ?? 0;
@@ -1537,10 +1545,10 @@ export default function MachineDetails({ id: propId }: MachineDetailsProps = {})
             })()}
 
           {/* ── DOCUMENTS: the one shared documents panel (types, expiry, photo sets, signed downloads) ── */}
-          {activeTab === 'documents' && <MachineDocumentsPanel machineId={machine.id} variant="embedded" />}
+          {show('documents') && <MachineDocumentsPanel machineId={machine.id} variant="embedded" />}
 
           {/* ── ANALYTICS ── */}
-          {activeTab === 'analytics' && (
+          {show('analytics') && (
             <div className="space-y-6">
               <h3 className="text-base font-semibold text-foreground">Machine Analytics</h3>
 

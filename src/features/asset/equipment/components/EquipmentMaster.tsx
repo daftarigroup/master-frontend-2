@@ -1,19 +1,18 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ChevronRight, Download, LayoutGrid, List, Plus, QrCode, Search, SearchX, SlidersHorizontal } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { AlertCircle, ChevronRight, Download, LayoutGrid, List, QrCode, Search, SearchX, SlidersHorizontal } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PaginationBar } from '@/components/shared/PaginationBar';
-import { useAuth } from '@/context/AuthContext';
 import { useProject } from '@/context/ProjectContext';
 import { usePagination } from '@/hooks/usePagination';
 import { toFirmParam } from '@/features/maintenancepro/shared/lib/common';
 import { BulkQRModal } from '@/features/asset/asset/components/BulkQRModal';
 import { QRCodeModal } from '@/features/asset/asset/components/QRCodeModal';
 import type { Asset } from '@/features/asset/asset/types/types';
-import { hasPageAccess } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
+import { AddMenu } from './AddMenu';
 import { useColumnVisibility } from '../lib/columns';
 import { CATEGORY_LABEL, STATUS_LABEL } from '../lib/labels';
 import { detailPath } from '../lib/paths';
@@ -49,18 +48,17 @@ const csvCell = (v: unknown) => {
 };
 
 export function EquipmentMaster() {
-  const { user } = useAuth();
   const { selectedProject } = useProject();
   const firmId = toFirmParam(selectedProject);
   const navigate = useNavigate();
   const canCost = useCostAccess();
-  const canAdd = hasPageAccess(user, 'maint_add_machine', 'VIEW', 'maintAddMachine');
 
   const { filters, view, setFilters, clearAll, activeCount } = useEquipmentFilters();
   const { page, limit, setPage, setLimit } = usePagination(20);
   const columns = useColumnVisibility();
 
-  const query = useEquipmentList({ ...filters, firmId, limit, offset: (page - 1) * limit });
+  const [retired, setRetired] = useState(false);
+  const query = useEquipmentList({ ...filters, includeInactive: retired || undefined, firmId, limit, offset: (page - 1) * limit });
   const data = query.data;
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / limit));
 
@@ -94,7 +92,7 @@ export function EquipmentMaster() {
     try {
       const all: EquipmentItem[] = [];
       for (let offset = 0; ; offset += 200) {
-        const res = await equipmentApi.list({ ...filters, firmId, limit: 200, offset });
+        const res = await equipmentApi.list({ ...filters, includeInactive: retired || undefined, firmId, limit: 200, offset });
         all.push(...res.items);
         if (all.length >= res.total || res.items.length === 0) break;
       }
@@ -129,11 +127,11 @@ export function EquipmentMaster() {
         <nav aria-label="Breadcrumb" className="mb-1 hidden items-center gap-1 text-xs text-muted-foreground lg:flex">
           <span>Asset</span>
           <ChevronRight className="size-3" />
-          <span className="font-medium text-foreground">Equipment Master</span>
+          <span className="font-medium text-foreground">Equipment</span>
         </nav>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-lg font-bold leading-tight lg:text-xl">Equipment Master</h1>
+            <h1 className="text-lg font-bold leading-tight lg:text-xl">Equipment</h1>
             <p className="text-xs text-muted-foreground lg:text-sm">All equipment in your project</p>
           </div>
 
@@ -143,19 +141,11 @@ export function EquipmentMaster() {
               <SlidersHorizontal className="size-5" />
               {activeCount > 0 && <span className="absolute right-1.5 top-1.5 grid size-4 place-items-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">{activeCount}</span>}
             </Button>
-            {canAdd && (
-              <Button size="icon" className="size-11 rounded-full" aria-label="Add equipment" asChild>
-                <Link to="/maintenance/machines/new"><Plus className="size-5" /></Link>
-              </Button>
-            )}
+            <AddMenu compact />
           </div>
 
           <div className="hidden items-center gap-2 lg:flex">
-            {canAdd && (
-              <Button asChild>
-                <Link to="/maintenance/machines/new"><Plus className="size-4" /> Add Equipment</Link>
-              </Button>
-            )}
+            <AddMenu />
             <Button variant="outline" onClick={exportCsv} disabled={exporting}><Download className="size-4" /> {exporting ? 'Exporting…' : 'Export'}</Button>
             <Button variant="outline" disabled={selectedItems.length === 0} onClick={() => setBulkOpen(true)}>
               <QrCode className="size-4" /> QR Sheet{selectedItems.length > 0 ? ` (${selectedItems.length})` : ''}
@@ -190,6 +180,9 @@ export function EquipmentMaster() {
         <p className="text-sm text-muted-foreground" aria-live="polite">
           {data ? `${data.total} equipment found` : 'Loading equipment…'}
         </p>
+        <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+          <input type="checkbox" checked={retired} onChange={(e) => { setRetired(e.target.checked); setPage(1); }} /> Include retired
+        </label>
         <div className="hidden items-center gap-2 lg:flex">
           {showTable && <ColumnPicker visible={columns.visible} onToggle={columns.toggle} onReset={columns.reset} showCost={canCost} />}
           <div className="inline-flex rounded-md border" role="group" aria-label="View">

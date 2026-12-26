@@ -6,4 +6,5 @@ export const pmsKeys = {
   minors: (projectNo: string) => ['pms', 'minors', projectNo] as const,
   minor: (id: string) => ['pms', 'minor', id] as const,
   design: (ownerNo: string) => ['pms', 'design', ownerNo] as const,
+  dashboard: (projectNo: string) => ['pms', 'dashboard', projectNo] as const,
 };

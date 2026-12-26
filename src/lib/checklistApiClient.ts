@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachActivityPage } from '@/lib/activityPage';
 import { getApiBaseUrl } from '@/lib/utils';
 
 export const CHECKLIST_TOKEN_KEY = 'checklistToken';
@@ -13,6 +14,8 @@ export const checklistApiClient = axios.create({
   },
   withCredentials: true,
 });
+
+attachActivityPage(checklistApiClient);
 
 checklistApiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem(CHECKLIST_TOKEN_KEY);

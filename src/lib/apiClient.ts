@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachActivityPage } from '@/lib/activityPage';
 import { getApiBaseUrl } from '@/lib/utils';
 
 export const apiClient = axios.create({
@@ -46,6 +47,8 @@ apiClient.get = ((url: string, config?: any) => {
 }) as typeof apiClient.get;
 
 // Request interceptor: attach the login token, and remove the default Content-Type header for FormData
+attachActivityPage(apiClient);
+
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('token') || localStorage.getItem('checklistToken');
   if (token && isTokenFresh(token) && !NO_TOKEN_PATHS.some((p) => (config.url || '').includes(p))) {

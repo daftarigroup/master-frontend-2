@@ -1,5 +1,5 @@
 // React Query hooks: the server is the source of truth. No localStorage, no manual sync.
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { pmsApi } from '../services/pmsApiClient';
 import { pmsKeys } from './keys';
@@ -76,6 +76,39 @@ export function useProjectOrMinor(id?: string) {
     if (parent.isError) return { state: 'error' as const, data: null, error: parent.error, retry: parent.refetch };
     return { state: 'notFound' as const, data: null };
   }, [id, project.data, project.isLoading, project.isError, minor.data, minor.isLoading, minor.isError, parent.data, parent.isLoading, parent.isError]);
+}
+
+export function useProjectDashboard(serial: string) {
+  return useQuery({
+    queryKey: pmsKeys.dashboard(serial),
+    queryFn: async () => unwrap(await pmsApi.getDashboard(serial)) as any,
+    staleTime: 60_000,
+  });
+}
+
+/** Skips the server's 60 s cache and puts the result under the same key. */
+export function useRefreshDashboard(serial: string) {
+  const qc = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      qc.setQueryData(pmsKeys.dashboard(serial), unwrap(await pmsApi.getDashboard(serial, true)));
+    } catch {
+      await qc.refetchQueries({ queryKey: pmsKeys.dashboard(serial) });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  return { refresh, refreshing };
+}
+
+export function useSetBudget(serial: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (amount: number | null) => unwrap(await pmsApi.setBudget(serial, amount)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: pmsKeys.dashboard(serial) }),
+  });
 }
 
 /** Design rows plus the version stamp needed for conflict-safe saving. */

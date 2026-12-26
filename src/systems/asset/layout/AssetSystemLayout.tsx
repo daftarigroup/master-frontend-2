@@ -13,7 +13,7 @@ export const AssetSystemLayout: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-bold leading-none text-slate-900 dark:text-slate-100">
-                Asset Management System
+                Assets &amp; Maintenance
               </h2>
               <span className="text-[10px] font-semibold px-2 py-0.5 rounded border border-blue-300 text-blue-800 dark:text-blue-200 bg-blue-100/60 dark:bg-blue-950/60">
                 Active Module
@@ -22,7 +22,7 @@ export const AssetSystemLayout: React.FC = () => {
             <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-0.5 font-medium">
               <span>Platform</span>
               <ChevronRight className="size-3 opacity-60" />
-              <span className="text-foreground font-semibold">Asset Management</span>
+              <span className="text-foreground font-semibold">Assets &amp; Maintenance</span>
             </div>
           </div>
         </div>

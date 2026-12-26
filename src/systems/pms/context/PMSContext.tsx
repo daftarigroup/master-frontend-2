@@ -69,7 +69,7 @@ export const PMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshProjects = useCallback(async () => {
     setLoadingProjects(true);
     try {
-      const res: any = await pmsApi.listProjects();
+      const res: any = await pmsApi.listProjects({ light: 1 });
       const list = res?.data || res || [];
       setProjects(list);
 
@@ -78,8 +78,10 @@ export const PMSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!prev) return null;
         const matched = list.find((p: PMSProject) => p.id === prev.id || p.serial_no === prev.serial_no);
         if (matched) {
-          persistSelected(matched);
-          return matched;
+          // the sidebar reads the same saved record by its camelCase names, so keep both spellings
+          const fresh: any = { ...matched, serialNo: (matched as any).serial_no, projectName: (matched as any).project_name };
+          persistSelected(fresh);
+          return fresh;
         }
         return prev;
       });

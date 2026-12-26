@@ -209,7 +209,8 @@ export default function AssetList() {
   const [categoryFilter, setCategoryFilter] = useState<'all' | AssetCategory>('all');
   const [deptFilter, setDeptFilter] = useState('all');
   const [firmFilter, setFirmFilter] = useState('all');
-  const [addOpen, setAddOpen] = useState(false);
+  // the Equipment screen's Add menu links here with ?add=1
+  const [addOpen, setAddOpen] = useState(() => new URLSearchParams(window.location.search).get('add') === '1');
   const [bulkQrOpen, setBulkQrOpen] = useState(false);
   const [selectedQrAsset, setSelectedQrAsset] = useState<Asset | null>(null);
   const { data: firmsResponse } = useQuery({
