@@ -425,7 +425,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
         const vendorData = quoteOf(vendorItems[0]);
         const proj = projects.find((p: any) => String(p.id) === String(ind.project_id)) || {};
         const sub = (proj.sub_contractors || proj.subContractors || [])[0] || {};
-        const gst = Number(vendorData.gst_percent || 18);
+        const gst = Number(vendorData.gst_percent ?? 0);
         list.push({
           name: vendorName,
           address: vendorData.address || ind.vendor_address || '',
@@ -451,7 +451,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
           items: vendorItems.map((it: any) => {
             const qty = Number(it.quantity || 1);
             const quote = quoteOf(it);
-            const itemGst = Number(quote.gst_percent || gst);
+            const itemGst = Number(quote.gst_percent ?? gst);
             const rate = Number(it.approved_rate || ind.approved_rate || vendorData.rate || 0); // approved rate comes from the approval step
             return {
               item_id: it.id,
