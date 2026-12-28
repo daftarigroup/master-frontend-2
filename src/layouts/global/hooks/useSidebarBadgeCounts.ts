@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { filterByFirmAccess } from '@/lib/firmAccess';
-import { fetchChecklistTasks } from '@/services/checklistTaskService';
-import { fetchDelegationTasks } from '@/services/delegationTaskService';
+import { checklistApiClient } from '@/lib/checklistApiClient';
+import { documentApiClient } from '@/lib/documentApiClient';
+import { ALL_STANDARD_ITEMS } from '@/features/hr/afterJoiningWork/checklistItems';
 import { dashboardApi as pettyCashDashboardApi, expensesApi } from '@/systems/petty-cash/services/pettyCash.api';
-import { documentsApi, subscriptionsApi, loansApi } from '@/systems/document/services/document.api';
 import { api } from '@/lib/axios';
 import { useMaintenanceProSidebarCountsQuery } from '@/features/maintenancepro/shared/server/tanstackQuery/useMaintenanceProSidebarCountsQuery';
 import { useOpsBadgeCounts } from './useOpsBadgeCounts';
@@ -33,16 +33,17 @@ export function useSidebarBadgeCounts({
             : user.firm_access;
 
     // ── 1. Checklist System ──────────────────────────────────────────────
-    const { data: rawChecklistTasks = [] } = useQuery({
-        queryKey: ['sidebar-badges', 'checklist-tasks'],
-        queryFn: () => fetchChecklistTasks().catch(() => []),
-        staleTime: 45_000,
-        enabled: isUserLoggedIn,
-    });
-
-    const { data: rawDelegationTasks = [] } = useQuery({
-        queryKey: ['sidebar-badges', 'delegation-tasks'],
-        queryFn: () => fetchDelegationTasks().catch(() => []),
+    // Counted by the server, grouped by project; no task rows are downloaded.
+    const { data: checklistCounts } = useQuery({
+        queryKey: ['sidebar-badges', 'checklist-counts'],
+        queryFn: () => {
+            const todayEnd = new Date();
+            todayEnd.setHours(23, 59, 59, 999);
+            return checklistApiClient
+                .get('/badge-counts', { params: { dueBefore: todayEnd.toISOString() } })
+                .then((res: any) => res.data)
+                .catch(() => null);
+        },
         staleTime: 45_000,
         enabled: isUserLoggedIn,
     });
@@ -69,100 +70,37 @@ export function useSidebarBadgeCounts({
     });
 
     // ── 3. Document & Subscription System ────────────────────────────────
-    const { data: documents = [] } = useQuery({
-        queryKey: ['sidebar-badges', 'documents'],
-        queryFn: async () => {
-            try {
-                const res: any = await documentsApi.list();
-                return Array.isArray(res) ? res : res?.data || [];
-            } catch {
-                return [];
-            }
-        },
-        staleTime: 60_000,
-        enabled: isUserLoggedIn,
-    });
-
-    const { data: subscriptions = [] } = useQuery({
-        queryKey: ['sidebar-badges', 'subscriptions'],
-        queryFn: async () => {
-            try {
-                const res: any = await subscriptionsApi.list();
-                return Array.isArray(res) ? res : res?.data || [];
-            } catch {
-                return [];
-            }
-        },
-        staleTime: 60_000,
-        enabled: isUserLoggedIn,
-    });
-
-    const { data: loans = [] } = useQuery({
-        queryKey: ['sidebar-badges', 'loans'],
-        queryFn: async () => {
-            try {
-                const res: any = await loansApi.list();
-                return Array.isArray(res) ? res : res?.data || [];
-            } catch {
-                return [];
-            }
-        },
+    const { data: documentCounts } = useQuery({
+        queryKey: ['sidebar-badges', 'document-counts'],
+        queryFn: () =>
+            documentApiClient
+                .get('/badge-counts')
+                .then((res: any) => res.data)
+                .catch(() => null),
         staleTime: 60_000,
         enabled: isUserLoggedIn,
     });
 
     // ── 4. HR System ─────────────────────────────────────────────────────
+    // One small count request each, so every number keeps the page permission of its own list.
     const { data: hrCounts } = useQuery({
         queryKey: ['sidebar-badges', 'hr-pending'],
         queryFn: async () => {
-            try {
-                const [indentRes, candRes, empRes, leaveRes, advRes, gateRes] = await Promise.all([
-                    api.get('/hrfms/indent/get-pending').catch(() => null),
-                    api.post('/hrfms/candidate/history', {}).catch(() => null),
-                    api.get('/hrfms/employee').catch(() => null),
-                    api.get('/hrfms/leave').catch(() => null),
-                    api.get('/hrfms/advance-request').catch(() => null),
-                    api.get('/hrfms/gate-pass').catch(() => null),
-                ]);
-
-                const safeList = (val: any) => {
-                    if (Array.isArray(val)) return val;
-                    if (val?.data && Array.isArray(val.data)) return val.data;
-                    return [];
-                };
-
-                const indents = safeList(indentRes?.data?.data ?? indentRes?.data);
-                const candidates = safeList(candRes?.data?.data ?? candRes?.data);
-                const employees = safeList(empRes?.data?.data ?? empRes?.data);
-                const leaves = safeList(leaveRes?.data?.data ?? leaveRes?.data);
-                const advances = safeList(advRes?.data?.data ?? advRes?.data);
-                const gatePasses = safeList(gateRes?.data?.data ?? gateRes?.data);
-
-                return {
-                    indent: indents.length,
-                    candidate: candidates.filter(
-                        (c: any) =>
-                            String(c.applicationStatus || c.status || '').toLowerCase() === 'pending'
-                    ).length,
-                    afterJoining: employees.filter(
-                        (e: any) =>
-                            e.joiningTasksDone === 0 ||
-                            e.joiningTasksDone === null ||
-                            e.joiningTasksDone === undefined
-                    ).length,
-                    leave: leaves.filter(
-                        (l: any) => String(l.status || '').toLowerCase() === 'pending'
-                    ).length,
-                    advance: advances.filter(
-                        (a: any) => String(a.status || '').toLowerCase() === 'pending'
-                    ).length,
-                    gatePass: gatePasses.filter(
-                        (g: any) => String(g.status || '').toLowerCase() === 'pending'
-                    ).length,
-                };
-            } catch {
-                return { indent: 0, candidate: 0, afterJoining: 0, leave: 0, advance: 0, gatePass: 0 };
-            }
+            const count = (url: string) =>
+                api
+                    .get(url)
+                    .then((res: any) => Number(res.data?.data?.count ?? 0))
+                    .catch(() => 0);
+            const keys = ALL_STANDARD_ITEMS.map((item) => item.key).join(',');
+            const [indent, candidate, afterJoining, leave, advance, gatePass] = await Promise.all([
+                count('/hrfms/indent/badge-count'),
+                count('/hrfms/candidate/badge-count'),
+                count(`/hrfms/employee/onboarding/badge-count?keys=${keys}`),
+                count('/hrfms/leave/badge-count'),
+                count('/hrfms/advance-request/badge-count'),
+                count('/hrfms/gate-pass/badge-count'),
+            ]);
+            return { indent, candidate, afterJoining, leave, advance, gatePass };
         },
         staleTime: 60_000,
         enabled: isUserLoggedIn,
@@ -256,71 +194,28 @@ export function useSidebarBadgeCounts({
             ).length;
 
             // 2. Checklist & Delegation System
-            const permittedChecklist = filterByFirmAccess(rawChecklistTasks, permittedFirms, {
-                id: (t: any) => t.firm_id ?? undefined,
-                name: (t: any) => t.firm_name ?? undefined,
-            });
-            const permittedDelegation = filterByFirmAccess(rawDelegationTasks, permittedFirms, {
-                id: (t: any) => t.firm_id ?? undefined,
-                name: (t: any) => t.firm_name ?? undefined,
-            });
+            const sumPermitted = (groups: any[] = []) =>
+                filterByFirmAccess(groups, permittedFirms, {
+                    id: (g: any) => g.firm_id ?? undefined,
+                    name: (g: any) => g.firm_name ?? undefined,
+                }).reduce((total: number, g: any) => total + g.count, 0);
 
-            // Checklist Submission: pending doer submission
-            counts['/checklist/submit/checklist'] = permittedChecklist.filter(
-                (t: any) =>
-                    (!t.status || t.status === 'pending' || t.status === 'rejected') &&
-                    !t.submission_date
-            ).length;
-
-            // Delegation Submission: pending doer submission
-            counts['/checklist/submit/delegation'] = permittedDelegation.filter(
-                (t: any) =>
-                    (!t.status || t.status === 'pending' || t.status === 'rejected') &&
-                    !t.submission_date
-            ).length;
-
-            // Admin Approval: completed tasks awaiting verification
-            counts['/checklist/approval'] =
-                permittedChecklist.filter((t: any) => t.status === 'done').length +
-                permittedDelegation.filter(
-                    (t: any) => t.status === 'done' || t.status === 'extend'
-                ).length;
+            // Waiting for the doer to submit
+            counts['/checklist/submit/checklist'] = sumPermitted(checklistCounts?.checklistOpen);
+            counts['/checklist/submit/delegation'] = sumPermitted(checklistCounts?.delegationOpen);
+            // Completed tasks awaiting verification
+            counts['/checklist/approval'] = sumPermitted(checklistCounts?.approval);
 
             // 3. Petty Cash System
             counts['/petty-cash/entries'] = Number(pettyCashSummary?.pendingExpensesCount || 0);
 
             // 4. Document & Subscription System
-            const in30Days = new Date();
-            in30Days.setDate(in30Days.getDate() + 30);
-
-            counts['/document/renewal'] = documents.filter((doc: any) => {
-                if (!doc.needsRenewal) return false;
-                if (!doc.renewalDate) return true;
-                const renDate = new Date(doc.renewalDate);
-                return renDate <= in30Days;
-            }).length;
-
-            counts['/document/subscription/approval'] = subscriptions.filter(
-                (s: any) => !s.status || s.status === 'Pending'
-            ).length;
-
-            counts['/document/subscription/payment'] = subscriptions.filter(
-                (s: any) => s.status === 'Approved'
-            ).length;
-
-            counts['/document/subscription/renewal'] = subscriptions.filter((sub: any) => {
-                if (sub.status !== 'Paid' || !sub.endDate) return false;
-                const endDate = new Date(sub.endDate);
-                return endDate <= in30Days;
-            }).length;
-
-            counts['/document/loan/foreclosure'] = loans.filter(
-                (l: any) => !l.foreclosureStatus && l.status !== 'Closed'
-            ).length;
-
-            counts['/document/loan/noc'] = loans.filter(
-                (l: any) => l.documentStatus === 'Yes' && !l.collectNocStatus
-            ).length;
+            counts['/document/renewal'] = documentCounts?.renewal ?? 0;
+            counts['/document/subscription/approval'] = documentCounts?.subscriptionApproval ?? 0;
+            counts['/document/subscription/payment'] = documentCounts?.subscriptionPayment ?? 0;
+            counts['/document/subscription/renewal'] = documentCounts?.subscriptionRenewal ?? 0;
+            counts['/document/loan/foreclosure'] = documentCounts?.loanForeclosure ?? 0;
+            counts['/document/loan/noc'] = documentCounts?.loanNoc ?? 0;
 
             // 5. HR System
             if (hrCounts) {
@@ -355,12 +250,9 @@ export function useSidebarBadgeCounts({
         storeInSheet,
         issueSheet,
         paymentsSheet,
-        rawChecklistTasks,
-        rawDelegationTasks,
+        checklistCounts,
         pettyCashSummary,
-        documents,
-        subscriptions,
-        loans,
+        documentCounts,
         hrCounts,
         maintCounts,
         opsCounts,

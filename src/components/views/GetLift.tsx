@@ -197,8 +197,8 @@ function InlineDeliveryDate({
 export default function GetPurchase() {
     const { user } = useAuth() as { user: AuthUser };
     const isSuperAdmin =
-        user?.role?.toUpperCase() === 'SUPER_ADMIN' ||
-        user?.role?.toLowerCase() === 'superadmin';
+        (user as any)?.role?.toUpperCase() === 'SUPER_ADMIN' ||
+        (user as any)?.role?.toLowerCase() === 'superadmin';
     const { effectivePermittedFirms } = useProject();
     const { updateAll } = useSheets();
     const [selectedIndent, setSelectedIndent] = useState<GetPurchaseData | null>(null);
