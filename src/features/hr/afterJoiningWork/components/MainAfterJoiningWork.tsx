@@ -1,5 +1,6 @@
 'use client';
 
+import { ALL_STANDARD_ITEMS } from '../checklistItems';
 import {
   IconAlertTriangle,
   IconBriefcase,
@@ -73,17 +74,6 @@ const T = {
   dangerBg: 'color-mix(in oklch, var(--danger) 14%, transparent)',
   font: "'DM Sans', system-ui, sans-serif" as React.CSSProperties['fontFamily'],
 };
-
-// All possible standard items — global settings toggle these on/off
-const ALL_STANDARD_ITEMS: { key: string; label: string }[] = [
-  { key: 'salarySlipChecked', label: 'Check Salary Slip & Resume Copy' },
-  { key: 'offerLetterReceived', label: 'Offer Letter Received' },
-  { key: 'joiningLetterIssued', label: 'Joining Letter Issued' },
-  { key: 'welcomeMeeting', label: 'Welcome Meeting' },
-  { key: 'biometricAccess', label: 'Biometric Access' },
-  { key: 'idCardIssued', label: 'ID Card Issued' },
-  { key: 'companyDirectory', label: 'Company Directory' },
-];
 
 // Dynamic items (issuances) — driven by joining form flags
 const ISSUANCE_MAP: {
