@@ -758,7 +758,7 @@ function ChecklistModal({
               Phone
             </p>
             <p style={{ fontSize: 13, fontWeight: 700, color: T.fg }}>
-              {emp.phone || '-'}
+              {(emp as any).phone || '-'}
             </p>
           </div>
           <div>
@@ -775,7 +775,7 @@ function ChecklistModal({
               Work Location
             </p>
             <p style={{ fontSize: 13, fontWeight: 700, color: T.fg }}>
-              {emp.workLocation || (emp as any).work_location || '-'}
+              {(emp as any).workLocation || (emp as any).work_location || '-'}
             </p>
           </div>
           <div>
