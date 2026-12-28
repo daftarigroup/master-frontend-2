@@ -474,21 +474,18 @@ const CreatePO = () => {
     const poNumber = form.watch('poNumber');
     const watchedTransportation = form.watch('transportationCharges');
     const watchedFreight = form.watch('freightCharges');
-    const poTotals = useMemo(
-        () =>
-            calculatePoTotals(
-                (indents || []).map((indent) => ({
-                    quantity: indent.quantity || 0,
-                    rate: indent.rate || 0,
-                    discountPercent: indent.discount || 0,
-                    gstPercent: indent.gst || 0,
-                })),
-                {
-                    transportation: Number(watchedTransportation) || 0,
-                    freight: Number(watchedFreight) || 0,
-                }
-            ),
-        [indents, watchedTransportation, watchedFreight]
+    // Not memoised: watch() hands back the same array after a row edit, so useMemo kept stale totals
+    const poTotals = calculatePoTotals(
+        (indents || []).map((indent) => ({
+            quantity: indent.quantity || 0,
+            rate: indent.rate || 0,
+            discountPercent: indent.discount || 0,
+            gstPercent: indent.gst || 0,
+        })),
+        {
+            transportation: Number(watchedTransportation) || 0,
+            freight: Number(watchedFreight) || 0,
+        }
     );
 
     const termsArray = useFieldArray({
@@ -658,7 +655,7 @@ const CreatePO = () => {
                     quotationNumber: i.quotationNumber || '',
                     productName: i.productName || '',
                     specifications: i.specifications || '',
-                    gst: gstValue || 18,
+                    gst: gstValue,
                     discount: 0,
                     quantity: i.approvedQuantity || i.indentQuantity || 0,
                     unit: i.uom || '',
@@ -803,7 +800,7 @@ const CreatePO = () => {
                         quotationNumber: poItem.quotationNumber || '',
                         productName: poItem.product || '',
                         specifications: poItem.description || '',
-                        gst: poItem.gstPercent || 18,
+                        gst: poItem.gstPercent || 0,
                         discount: poItem.discountPercent || 0,
                         quantity: poItem.quantity || 0,
                         unit: poItem.unit || '',
