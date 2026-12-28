@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachActivityPage } from '@/lib/activityPage';
 import { getApiBaseUrl } from '@/lib/utils';
 
 export const pettyCashApiClient = axios.create({
@@ -8,6 +9,8 @@ export const pettyCashApiClient = axios.create({
   },
   withCredentials: true,
 });
+
+attachActivityPage(pettyCashApiClient);
 
 pettyCashApiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('token') || localStorage.getItem('checklistToken');

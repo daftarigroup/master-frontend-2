@@ -27,9 +27,6 @@ import { cn } from '@/lib/utils';
 import { useProject } from '@/context/ProjectContext';
 import { filterByFirmAccess } from '@/lib/firmAccess';
 import { OwnershipBadge } from '@/features/asset/fleet/components/OwnershipBadge';
-import { FleetSnapshotCard } from '@/features/asset/equipment/components/FleetSnapshotCard';
-import { DocumentAlertsCard } from '@/features/asset/documents/components/DocumentAlertsCard';
-import { FleetAlertsCard } from '@/features/asset/fleet/components/FleetAlertsCard';
 import { useAssets } from '../server/tanstackQuery/useAssetQueries';
 import { CATEGORY_COLORS, formatCurrency, STATUS_COLORS, type Asset, type AssetCategory } from '../types/types';
 
@@ -196,33 +193,13 @@ export default function AssetDashboard() {
     maintenanceAlerts.length > 0 || repairAlerts.length > 0 || warrantyAlerts.length > 0;
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-6">
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35 }}
-        className="mb-6"
-      >
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div>
-            <div className="flex items-center gap-2.5 mb-1">
-              <div className="rounded-xl bg-blue-500/10 p-2.5">
-                <Box className="h-5 w-5 text-blue-500" />
-              </div>
-              <h1 className="text-2xl font-black tracking-tight">Asset Management</h1>
-            </div>
-            <p className="text-sm text-muted-foreground ml-12">
-              Track, manage and monitor all company assets
-            </p>
-          </div>
-          <Link
-            to="/asset/assets"
-            className="flex items-center gap-2 text-sm font-semibold text-blue-600 bg-blue-500/8 border border-blue-500/20 px-4 py-2 rounded-xl hover:bg-blue-500/15 transition-colors"
-          >
-            View All Assets <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-      </motion.div>
+    <div>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-base font-bold">Asset register</h2>
+        <Link to="/asset/assets" className="flex items-center gap-1 text-sm font-semibold text-blue-600 hover:underline">
+          View All Assets <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
 
       {total === 0 && (
         <motion.div
@@ -297,18 +274,6 @@ export default function AssetDashboard() {
           tone="amber"
         />
       </motion.div>
-
-      <div className="mb-4">
-        <FleetSnapshotCard firmId={queryFirmId} />
-      </div>
-
-      <div className="mb-4">
-        <FleetAlertsCard />
-      </div>
-
-      <div className="mb-4">
-        <DocumentAlertsCard />
-      </div>
 
       <motion.div
         variants={wrap}

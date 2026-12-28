@@ -62,6 +62,8 @@ export interface CustomChecklistItem {
 
 export interface OnboardingEmployee {
   id: number;
+  phone?: string | null;
+  workLocation?: string | null;
   employeeId: string;
   empCode?: string | null;
   name: string;

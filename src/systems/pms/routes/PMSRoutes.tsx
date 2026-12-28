@@ -14,6 +14,7 @@ const ComingSoon = ({ title }: { title: string }) => (
 );
 
 // Lazy loaded views
+const ProjectDashboardView = React.lazy(() => import('../views/dashboard/ProjectDashboardView'));
 const AllProjectsView = React.lazy(() => import('../views/projects/AllProjectsView'));
 const NewProjectView = React.lazy(() => import('../views/projects/NewProjectView'));
 const DrawingUploadView = React.lazy(() => import('../views/drawings/DrawingUploadView'));
@@ -86,6 +87,8 @@ export const PMSRoutes: React.FC = () => {
         <Route element={<PMSLayout />}>
           {/* Default to projects registry */}
           <Route index element={<Navigate to="projects" replace />} />
+
+          <Route path="dashboard" element={<ProjectDashboardView />} />
 
           {/* Project Registry */}
           <Route path="projects" element={<AllProjectsView />} />

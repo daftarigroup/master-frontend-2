@@ -108,17 +108,21 @@ export const PMSLayout: React.FC = () => {
       .then(() => setPhase('ready'))
       .catch((e) => { setLoadError(e?.message || 'Network error'); setPhase('error'); });
   };
+  const { pathname } = useLocation();
+  // The dashboard reads its own small summary: it neither waits for nor starts the full project load
+  const isDashboard = /^\/pms\/dashboard\/?$/.test(pathname);
   useEffect(() => {
-    load();
+    if (!isDashboard) load();
+  }, [isDashboard]);
+  useEffect(() => {
     // keep the in-memory copy fresh without disturbing the open page (pages pick it up when they next open)
-    const refresh = () => { if (document.visibilityState === 'visible' && Date.now() - lastLoadedAt > 60_000) loadAll().catch(() => {}); };
+    const refresh = () => { if (!window.location.pathname.startsWith('/pms/dashboard') && document.visibilityState === 'visible' && Date.now() - lastLoadedAt > 60_000) loadAll().catch(() => {}); };
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('focus', refresh);
     return () => { document.removeEventListener('visibilitychange', refresh); window.removeEventListener('focus', refresh); };
   }, []);
 
   const { user } = useAuth();
-  const { pathname } = useLocation();
   const gateKey = PAGE_RULES.find(([re]) => re.test(pathname))?.[1];
   const gateKeys = gateKey ? ([] as string[]).concat(gateKey) : [];
   const may = (mode: 'VIEW' | 'EDIT') => gateKeys.some((k) => hasPageAccess(user, undefined, mode, k as any));
@@ -132,9 +136,10 @@ export const PMSLayout: React.FC = () => {
         <div className="space-y-4 w-full">
           <PMSHeader />
           <ViewOnlyGuard locked={gateKeys.length > 0 && !may('EDIT')}>
-            {phase === 'ready' && (<><LegacyRecoveryBanner /><Outlet /></>)}
-            {phase === 'loading' && <div className="p-8 text-center text-sm text-muted-foreground">Loading project data…</div>}
-            {phase === 'error' && (
+            {isDashboard && <Outlet />}
+            {!isDashboard && phase === 'ready' && (<><LegacyRecoveryBanner /><Outlet /></>)}
+            {!isDashboard && phase === 'loading' && <div className="p-8 text-center text-sm text-muted-foreground">Loading project data…</div>}
+            {!isDashboard && phase === 'error' && (
               <div className="p-8 text-center space-y-3">
                 <p className="text-sm text-red-600">Could not load project data from the server ({loadError}).</p>
                 <Button variant="outline" size="sm" onClick={load}>Try again</Button>

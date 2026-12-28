@@ -121,6 +121,7 @@ interface HistoryData {
 
 interface AuthUser {
     username?: string;
+    role?: string;
     firmNameMatch?: string;
     firm_access?: string[];
     receiveItemAction?: boolean;

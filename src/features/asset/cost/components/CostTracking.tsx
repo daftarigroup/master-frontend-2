@@ -11,7 +11,6 @@ import { CATEGORY_LABEL } from '@/features/asset/equipment/lib/labels';
 import { formatQty } from '@/features/asset/equipment/lib/money';
 import { detailPath } from '@/features/asset/equipment/lib/paths';
 import { useCostEdit } from '@/features/asset/equipment/lib/useCostAccess';
-import { useEquipmentSummary } from '@/features/asset/equipment/server/useEquipmentQueries';
 import { OwnershipBadge } from '@/features/asset/fleet/components/OwnershipBadge';
 import { istMonth } from '@/features/asset/fleet/lib/format';
 import { cn } from '@/lib/utils';
@@ -46,10 +45,9 @@ function Card({ title, children, className, right }: { title: string; children: 
   );
 }
 
-function MachineHeader({ cost, month }: { cost: MachineCost; month: string }) {
+function MachineHeader({ cost }: { cost: MachineCost }) {
   const m = cost.machine;
-  const summary = useEquipmentSummary(m.id, month);
-  const openPath = detailPath({ id: m.id, assetId: summary.data?.assetId ?? null });
+  const openPath = detailPath({ id: m.id });
   return (
     <div className="flex items-start gap-3 rounded-xl border bg-card p-3">
       <EquipmentPhoto src={m.imageUrl} category={m.category} name={m.name} className="size-16 shrink-0 sm:size-20" />
@@ -71,7 +69,7 @@ function MachineHeader({ cost, month }: { cost: MachineCost; month: string }) {
   );
 }
 
-export function CostTracking() {
+export function CostTracking({ embedded = false }: { embedded?: boolean } = {}) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const desktop = useIsDesktop();
@@ -118,15 +116,15 @@ export function CostTracking() {
   return (
     <div className="space-y-3 lg:space-y-4 print:space-y-2">
       <div className="print:hidden">
-        <nav aria-label="Breadcrumb" className="mb-1 hidden items-center gap-1 text-xs text-muted-foreground lg:flex">
+        {!embedded && <nav aria-label="Breadcrumb" className="mb-1 hidden items-center gap-1 text-xs text-muted-foreground lg:flex">
           <Link to="/asset/equipment" className="hover:text-foreground">Asset</Link><ChevronRight className="size-3" />
           <Link to="/asset/equipment" className="hover:text-foreground">Equipment</Link><ChevronRight className="size-3" />
           <span className="font-medium text-foreground">{cost?.machine.name ?? 'Cost tracking'}</span>
-        </nav>
+        </nav>}
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" className="size-11 lg:hidden" aria-label="Back to equipment" onClick={() => navigate('/asset/equipment')}><ArrowLeft className="size-5" /></Button>
+          {!embedded && <Button variant="ghost" size="icon" className="size-11 lg:hidden" aria-label="Back to equipment" onClick={() => navigate('/asset/equipment')}><ArrowLeft className="size-5" /></Button>}
           <div className="min-w-0 flex-1">
-            <p className="text-lg font-bold leading-tight lg:text-xl">Cost Tracking</p>
+            {!embedded && <p className="text-lg font-bold leading-tight lg:text-xl">Cost Tracking</p>}
             <p className="text-xs text-muted-foreground lg:text-sm">{monthLabel(month)}</p>
           </div>
           <div className="hidden items-center gap-2 lg:flex">
@@ -137,7 +135,7 @@ export function CostTracking() {
         </div>
       </div>
 
-      {!cost ? <Skeleton className="h-24 w-full rounded-xl" /> : <MachineHeader cost={cost} month={month} />}
+      {!embedded && (!cost ? <Skeleton className="h-24 w-full rounded-xl" /> : <MachineHeader cost={cost} />)}
 
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <MonthPicker value={month} onChange={setMonth} />

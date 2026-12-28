@@ -25,14 +25,13 @@ import { AssetForm } from './AssetForm';
 import { MachineMonthCard } from '@/features/asset/equipment/components/MachineMonthCard';
 import { OwnershipBadge } from '@/features/asset/fleet/components/OwnershipBadge';
 import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, Navigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useProject } from '@/context/ProjectContext';
 import { isAllowedFirm } from '@/lib/firmAccess';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useMachines } from '@/features/maintenancepro/machines/server/tanstackQuery/useMachinesQueries';
 import { useWorkOrders } from '@/features/maintenancepro/unique_task/server/tanstackQuery/useWorkOrdersQueries';
-import { useRepairSystem } from '@/features/maintenancepro/repair/server/tanstackQuery/useRepairSystem';
 import {
   Dialog,
   DialogContent,
@@ -110,8 +109,10 @@ function SectionCard({
   );
 }
 
-export default function AssetDetail() {
-  const { id } = useParams<{ id: string }>();
+export default function AssetDetail({ assetId }: { assetId?: string } = {}) {
+  const params = useParams<{ id: string }>();
+  const id = assetId ?? params.id;
+  const embedded = !!assetId;
   const { data: asset, isLoading } = useAsset(id ?? '');
   const updateAssetMutation = useUpdateAsset();
 
@@ -122,35 +123,19 @@ export default function AssetDetail() {
   // ASSET_MAINTENANCE_REPAIR_SCHEMA_ARCHITECTURE.md), so resolve this asset's
   // Machine row first, then pull its real work orders / repair indents —
   // no more fuzzy name/serial matching on the frontend.
-  const { data: machinesForAsset } = useMachines({ assetId: asset?.id }, undefined, { enabled: !!asset?.id });
+  const { data: machinesForAsset, isLoading: machineLoading } = useMachines({ assetId: asset?.id }, undefined, { enabled: !!asset?.id });
   const machine = machinesForAsset?.data?.[0];
   const docsAllowed = useDocumentsAccess();
 
   const { data: workOrdersResp } = useWorkOrders({ machineId: machine?.id }, { enabled: !!machine?.id });
   const linkedWorkOrders = workOrdersResp?.data ?? [];
 
-  const { useIndentsByMachine } = useRepairSystem();
-  const { data: linkedRepairs = [] } = useIndentsByMachine(machine?.name, machine?.serialNumber);
+  const repairOrders = linkedWorkOrders.filter((w) => w.type === 'REPAIR' || w.type === 'BREAKDOWN');
+  const serviceOrders = linkedWorkOrders.filter((w) => w.type !== 'REPAIR' && w.type !== 'BREAKDOWN');
 
-  const breakdownUrl = useMemo(() => {
-    if (!asset) return '/maintenance/breakdown-log?new=true';
-    const params = new URLSearchParams();
-    params.set('new', 'true');
-    if (asset.id) params.set('assetId', String(asset.id));
-    if (asset.productName) params.set('assetName', asset.productName);
-
-    const fId = asset.firmId || machine?.firmId;
-    if (fId) params.set('firmId', String(fId));
-    const fName = asset.firmName || machine?.firmName;
-    if (fName) params.set('firmName', fName);
-
-    const mId = machine?.id;
-    if (mId) params.set('machineId', String(mId));
-    const mName = machine?.name || asset.productName;
-    if (mName) params.set('machineName', mName);
-
-    return `/maintenance/breakdown-log?${params.toString()}`;
-  }, [asset, machine]);
+  const breakdownUrl = machine?.id
+    ? `/maintenance/work-orders?tab=breakdown&new=1&type=BREAKDOWN&machine=${machine.id}`
+    : '/maintenance/work-orders?tab=breakdown&new=1&type=BREAKDOWN';
 
   const pmPlansUrl = useMemo(() => {
     const params = new URLSearchParams();
@@ -233,14 +218,20 @@ export default function AssetDetail() {
     );
   }
 
+  // A machine's asset record lives on the equipment page
+  if (!embedded) {
+    if (machineLoading) return <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
+    if (machine?.id) return <Navigate to={`/asset/equipment/${machine.id}?tab=overview`} replace />;
+  }
+
   const catCfg = CATEGORY_COLORS[asset.category];
   const statusCfg = STATUS_COLORS[asset.status];
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-6">
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-5">
+    <div className={embedded ? '' : 'min-h-screen bg-background p-4 sm:p-6'}>
+      {!embedded && <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-5">
         <Link to="/asset/dashboard" className="hover:text-foreground transition-colors">
-          Asset Management
+          Assets &amp; Maintenance
         </Link>
         <ChevronRight className="h-3 w-3" />
         <Link to="/asset/assets" className="hover:text-foreground transition-colors">
@@ -250,7 +241,7 @@ export default function AssetDetail() {
         <span className="text-foreground font-semibold truncate max-w-[200px]">
           {asset.productName}
         </span>
-      </div>
+      </div>}
 
       <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="mb-5">
         <Card
@@ -500,20 +491,20 @@ export default function AssetDetail() {
               />
             </>
           )}
-          {linkedWorkOrders.length > 0 && (
+          {serviceOrders.length > 0 && (
             <div className="pt-2">
               <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-bold mb-1.5">
-                Linked PM Tasks ({linkedWorkOrders.length})
+                Service Jobs ({serviceOrders.length})
               </p>
               <div className="space-y-1.5">
-                {linkedWorkOrders.slice(0, 3).map((w) => (
+                {serviceOrders.slice(0, 3).map((w) => (
                   <div
                     key={w.id}
                     className="flex items-center justify-between p-2 rounded-lg bg-muted/40 border border-border/50 text-xs"
                   >
                     <div className="truncate pr-2">
                       <p className="font-semibold text-foreground truncate">
-                        {w.plan?.title || w.machine?.name || 'Work Order'}
+                        {w.title || w.machine?.name || 'Work Order'}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
                         {w.actualDueDate ? formatDateOnly(w.actualDueDate) : '—'}
@@ -548,7 +539,7 @@ export default function AssetDetail() {
               to={pmPlansUrl}
               className="text-xs font-semibold py-1.5 px-2.5 rounded-md bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors"
             >
-              PM Plans
+              New Service Job
             </Link>
           </div>
         </SectionCard>
@@ -596,51 +587,43 @@ export default function AssetDetail() {
             <p className="text-sm text-muted-foreground py-2 text-center">No repair history</p>
           )}
 
-          {linkedRepairs.length > 0 && (
+          {repairOrders.length > 0 && (
             <div className="pt-2">
               <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-bold mb-1.5">
-                Repair Indents ({linkedRepairs.length})
+                Repair Jobs ({repairOrders.length})
               </p>
               <div className="space-y-1.5">
-                {linkedRepairs.slice(0, 3).map((r) => (
+                {repairOrders.slice(0, 3).map((w) => (
                   <div
-                    key={r.id}
+                    key={w.id}
                     className="flex items-center justify-between p-2 rounded-lg bg-muted/40 border border-border/50 text-xs"
                   >
                     <div className="truncate pr-2">
                       <p className="font-semibold text-foreground truncate">
-                        {(r as any).indentNo || r.indentNumber} · {(r as any).problemDescription || r.problem}
+                        {w.title || w.machine?.name || 'Work Order'}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
-                        {(r as any).date ? formatDateOnly((r as any).date) : r.createdAt ? formatDateOnly(r.createdAt) : '—'}
+                        {w.actualDueDate ? formatDateOnly(w.actualDueDate) : '—'}
                       </p>
                     </div>
                     <span
                       className={cn(
                         'text-[10px] px-2 py-0.5 rounded-full font-bold uppercase shrink-0',
-                        (r as any).status === 'Completed' || (r.taskStatus as string) === 'Payment Done'
+                        w.status === 'COMPLETED' || w.status === 'COMPLETED_LATE'
                           ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                          : (r as any).status === 'Under Repair' || (r.taskStatus as string) === 'Sent for Repair' || (r.taskStatus as string) === 'Assigned'
-                            ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
-                            : 'bg-muted text-muted-foreground'
+                          : w.status === 'IN_PROGRESS' || w.status === 'PENDING_APPROVAL'
+                            ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                            : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
                       )}
                     >
-                      {(r as any).status || r.taskStatus}
+                      {w.status.replace(/_/g, ' ')}
                     </span>
                   </div>
                 ))}
               </div>
             </div>
           )}
-
           <div className="pt-3 flex gap-2">
-            <Link
-              to="/repair/tasks"
-              className="flex-1 text-center text-xs font-semibold py-1.5 px-2.5 rounded-md bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 transition-colors flex items-center justify-center gap-1"
-            >
-              <span>Repair Indents</span>
-              <ExternalLink className="h-3 w-3" />
-            </Link>
             <Link
               to={breakdownUrl}
               className="text-xs font-semibold py-1.5 px-2.5 rounded-md bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors"

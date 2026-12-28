@@ -26,8 +26,14 @@ const computeValues = (entries) => {
   groups.forEach(list => {
     const diffMap = buildChainageDiffMap(list, e => e.execution?.chainage, e => e);
     let prev = null;
+    let prevEntry = null;
     list.forEach(entry => {
-      const length = diffMap.get(entry) ?? 0;
+      // If the row(s) just above this one are not saved yet (serial gap), the chainage difference would span
+      // all the missing rows and blow the quantity up. Treat the length as 0 until they are saved; the value
+      // then corrects itself because it is recomputed from the current rows.
+      const hasGap = prevEntry && Number(entry.serialNo) - Number(prevEntry.serialNo) > 1;
+      const length = hasGap ? 0 : (diffMap.get(entry) ?? 0);
+      prevEntry = entry;
       const pipeDia = num(entry.execution?.pipeDia);
       const depthOfEx = num(entry.execution?.elevation) - num(entry.design?.cuttingLevel);
       const hardRock = entry.isHardRock ? num(entry.hardRockValue) : 0;

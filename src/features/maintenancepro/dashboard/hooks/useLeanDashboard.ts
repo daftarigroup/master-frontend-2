@@ -79,6 +79,17 @@ export const useMachinesDown = (firmId?: string) =>
     ...opts,
   });
 
+export const useOverdueServices = (firmId?: string, enabled = true) =>
+  useQuery({
+    queryKey: ['maintenance', 'lean-dashboard', 'overdue-services', firmId ?? 'all'],
+    queryFn: async () => {
+      const r = await api.get('/maintenance/records', { params: { ...firmParams(firmId), limit: 1, dueStatus: 'OVERDUE' } });
+      return Number(r.data?.data?.stats?.overdue ?? 0);
+    },
+    enabled,
+    ...opts,
+  });
+
 /** Litres of diesel issued from the 1st of the current IST month to today (sum of GET /fleet/efficiency). */
 export const useDieselThisMonth = (firmId?: string) => {
   const to = istToday();

@@ -382,7 +382,8 @@ export function AssetForm({ mode, initial, saving, onSubmit, onCancel }: AssetFo
               <SelectValue placeholder="Select Category" />
             </SelectTrigger>
             <SelectContent>
-              {ASSET_CATEGORIES.map((cat) => (
+              {/* machines and vehicles are added as equipment, which creates the asset record too */}
+              {ASSET_CATEGORIES.filter((cat) => mode === 'edit' || (cat !== 'Machinery' && cat !== 'Vehicle')).map((cat) => (
                 <SelectItem key={cat} value={cat}>
                   {cat}
                 </SelectItem>

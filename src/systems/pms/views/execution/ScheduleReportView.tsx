@@ -5,7 +5,7 @@ import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, Building2, Tag, User, Search, UploadCloud,
+  ArrowLeft, Building2, Tag, Search, UploadCloud,
   Download, ExternalLink, FileText, Table as TableIcon,
   Columns2, RotateCcw, AlertCircle, Layers
 } from 'lucide-react';
@@ -562,15 +562,6 @@ export default function ScheduleReport() {
             </div>
           </div>
 
-          <div className="flex items-start gap-2 min-w-0">
-            <User size={20} className="text-indigo-500 mt-0.5 flex-shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[11px] md:text-xs font-bold text-gray-500 uppercase tracking-wide">Contractor</p>
-              <p className="text-base md:text-lg text-gray-900 font-bold truncate">
-                {project.contractorName || '-'}
-              </p>
-            </div>
-          </div>
 
           <div className="flex items-start gap-2 min-w-0">
             <FileText size={20} className="text-indigo-500 mt-0.5 flex-shrink-0" />

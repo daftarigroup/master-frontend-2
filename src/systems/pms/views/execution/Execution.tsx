@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { Sparkles } from 'lucide-react';
 import { generateId, getTodayDate } from '@/systems/pms/utils/helpers';
-import { saveExecution, getExecutions } from '@/systems/pms/utils/storageManager';
+import { saveExecution, updateExecution, getExecutions } from '@/systems/pms/utils/storageManager';
 import { computeBackFillingValue } from '@/systems/pms/utils/backFillingCalc';
 import ModalForm from '@/systems/pms/components/ModalForm';
 import { DESIGN_COLUMNS } from './UploadDesign';
@@ -44,7 +44,7 @@ const getRowValveName = (row) => {
 const prefillValues = (designRow) =>
   MEASURE_COLUMNS.reduce((acc, col) => ({ ...acc, [col.key]: designRow?.[col.key] ?? '' }), {});
 
-export default function Execution({ isOpen, onClose, project, designRow, onSaved }) {
+export default function Execution({ isOpen, onClose, project, designRow, existingEntry, onSaved }) {
   const [loading, setLoading] = useState(false);
   const [values, setValues] = useState({});
   const [submitDate, setSubmitDate] = useState(getTodayDate());
@@ -76,6 +76,22 @@ export default function Execution({ isOpen, onClose, project, designRow, onSaved
       const rName = getRowValveName(designRow);
       setValve(Boolean(rName || isValveTruthy(designRow.valve)));
       setValveName(rName);
+
+      // Admin reopening a saved entry: load what was saved
+      if (existingEntry) {
+        const { valve: _v, valveName: _n, ...saved } = existingEntry.execution || {};
+        setValues(prev => ({ ...prev, ...saved }));
+        if (existingEntry.submitDate) setSubmitDate(existingEntry.submitDate);
+        if (existingEntry.submitTime) setSubmitTime(existingEntry.submitTime);
+        setRemarks(existingEntry.remarks || '');
+        setIsHardRock(Boolean(existingEntry.isHardRock));
+        setHardRockValue(existingEntry.hardRockValue || '');
+        setExcavation(Boolean(existingEntry.excavation));
+        setPipeLaying(Boolean(existingEntry.pipeLaying));
+        setBackFilling(Boolean(existingEntry.backFilling));
+        setValve(Boolean(existingEntry.valve));
+        setValveName(existingEntry.valveName || '');
+      }
     }
   }, [isOpen, designRow]);
 
@@ -85,7 +101,7 @@ export default function Execution({ isOpen, onClose, project, designRow, onSaved
   // Back Filling Value is calculated automatically from the execution values
   useEffect(() => {
     if (!isOpen || !project || !designRow || !backFilling) return;
-    const projectEntries = getExecutions().filter(e => e.projectNo === project.serialNo);
+    const projectEntries = getExecutions().filter(e => e.projectNo === project.serialNo && e.id !== existingEntry?.id);
     const val = computeBackFillingValue(projectEntries, {
       projectNo: project.serialNo,
       serialNo: designRow.__serialNo,
@@ -141,12 +157,12 @@ export default function Execution({ isOpen, onClose, project, designRow, onSaved
     const finalValveName = valve ? (valveName.trim() || rowValveName || 'Valve') : '';
 
     const entry = {
-      id: generateId(),
+      id: existingEntry?.id || generateId(),
       timestamp,
       submissionDateTime: timestamp,
       submitDate,
       submitTime: timeToUse,
-      createdAt: now.toISOString(),
+      createdAt: existingEntry?.createdAt || now.toISOString(),
       projectNo: project.serialNo,
       projectName: project.projectName,
       serialNo: designRow.__serialNo,
@@ -172,8 +188,9 @@ export default function Execution({ isOpen, onClose, project, designRow, onSaved
       }
     };
 
-    saveExecution(entry);
-    toast.success('Execution entry saved');
+    if (existingEntry) updateExecution(existingEntry.id, entry);
+    else saveExecution(entry);
+    toast.success(existingEntry ? 'Execution entry updated' : 'Execution entry saved');
     setLoading(false);
     onSaved && onSaved();
     onClose();
@@ -358,7 +375,7 @@ export default function Execution({ isOpen, onClose, project, designRow, onSaved
                 <label className="block text-[9px] md:text-[10px] text-gray-500 uppercase tracking-tighter truncate">{col.label}</label>
                 <input
                   type="text"
-                  value={values[col.key]}
+                  value={values[col.key] ?? ''}
                   onChange={(e) => handleChange(col.key, e.target.value)}
                   placeholder="Enter"
                   className="w-full border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 text-[11px] md:text-[12px] h-[34px] md:h-[38px]"

@@ -69,6 +69,7 @@ export default function PmsPendingPOView({ onSelect, docType = 'PO' }: { onSelec
             if (it.po_number && String(it.po_number).trim() !== '') return;
             if (it.approval_status && it.approval_status !== 'Approved') return; // rejected items never get a PO
             if (!isWO && !it.approval_status && ind.stage !== 'ManagementApproved') return; // still waiting for approval
+            if (isWO && !it.approval_status && ind.vendors?.length && ind.stage !== 'ManagementApproved') return; // quoting has started: only approved lines
             const vendor = it.vendors?.find((v: any) => v.vendor_name === it.approved_vendor_name) || ind.selected_vendor || {};
             flattened.push({
               ...ind,

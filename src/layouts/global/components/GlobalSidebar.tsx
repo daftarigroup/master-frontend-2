@@ -390,7 +390,7 @@ export const GlobalSidebar: React.FC = () => {
                                                     )}
                                                     {system.groups
                                                         .flatMap((grp) => grp.items)
-                                                        .filter((item) => !item.hidden && isPermitted(item.gateKey))
+                                                        .filter((item) => !item.hidden && isPermitted(item.gateKey) && (!item.superAdminOnly || user?.role === 'SUPER_ADMIN'))
                                                         .filter((item) => {
                                                             if (system.id !== 'pms') return true;
                                                             const isRegistry = item.path === '/pms/projects';

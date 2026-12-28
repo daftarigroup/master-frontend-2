@@ -168,7 +168,7 @@ export default function BillCalculationPage({ mode }: Props) {
     setOverrideRates(prev => ({ ...prev, [itemId]: num }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!billNo.trim()) {
       toast.error('Bill Number is required');
@@ -203,7 +203,10 @@ export default function BillCalculationPage({ mode }: Props) {
         ? `Sub-Contractor Voucher ${billNo} certified & saved successfully!`
         : `Department RA Bill ${billNo} certified & saved successfully!`
     );
-    navigate(backPath);
+    if (!isSubContractor) return navigate(backPath);
+    // the payment popup reads the amount from the server, so wait until it is saved there
+    const res: any = await pmsApi.patch(`/rm-bills/${encodeURIComponent(bill.id)}`, payload);
+    navigate(backPath, { state: res?.success === false ? undefined : { payBillId: bill.id } });
   };
 
   const handlePrint = () => {

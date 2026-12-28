@@ -1,8 +1,6 @@
 import React from 'react';
 
-export const AssetDashboardPage = React.lazy(
-  () => import('@/features/asset/asset/components/AssetDashboard')
-);
+export const DashboardPage = React.lazy(() => import('@/features/asset/dashboard/Dashboard'));
 
 export const AssetListPage = React.lazy(
   () => import('@/features/asset/asset/components/AssetList')
@@ -20,9 +18,10 @@ export const PublicAssetDetailPage = React.lazy(
   () => import('@/features/asset/asset/components/PublicAssetDetail')
 );
 
-export const EquipmentMasterPage = React.lazy(() => import('@/features/asset/equipment/components/EquipmentMaster'));
+export const EquipmentHubPage = React.lazy(() => import('@/features/asset/equipment/components/EquipmentHub'));
 
-export const EquipmentOnboardingPage = React.lazy(() => import('@/features/asset/onboarding/components/EquipmentOnboarding'));
+export const EquipmentPage = React.lazy(() => import('@/features/asset/equipment/components/EquipmentPage'));
+
 
 export const CostTrackingPage = React.lazy(() => import('@/features/asset/cost/components/CostTracking'));
 

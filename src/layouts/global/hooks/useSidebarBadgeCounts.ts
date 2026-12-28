@@ -8,7 +8,6 @@ import { documentsApi, subscriptionsApi, loansApi } from '@/systems/document/ser
 import { api } from '@/lib/axios';
 import { useMaintenanceProSidebarCountsQuery } from '@/features/maintenancepro/shared/server/tanstackQuery/useMaintenanceProSidebarCountsQuery';
 import { useOpsBadgeCounts } from './useOpsBadgeCounts';
-import { repairSystemApi } from '@/features/maintenancepro/repair/server/api/repairSystemApi';
 
 interface UseSidebarBadgeCountsProps {
     user: any;
@@ -172,21 +171,6 @@ export function useSidebarBadgeCounts({
     // ── 5. Maintenance System ────────────────────────────────────────────
     const { data: maintCounts } = useMaintenanceProSidebarCountsQuery();
     const opsCounts = useOpsBadgeCounts(isUserLoggedIn);
-
-    // ── 6. Repair System ─────────────────────────────────────────────────
-    const { data: repairIndents = [] } = useQuery({
-        queryKey: ['sidebar-badges', 'repair-indents'],
-        queryFn: async () => {
-            try {
-                const list = await repairSystemApi.getAllIndents();
-                return Array.isArray(list) ? list : [];
-            } catch {
-                return [];
-            }
-        },
-        staleTime: 45_000,
-        enabled: isUserLoggedIn,
-    });
 
     // ── Aggregate and memoize counts for instant lookups during render ────
     return useMemo(() => {
@@ -360,70 +344,6 @@ export function useSidebarBadgeCounts({
             counts['/maintenance/records'] = opsCounts['/maintenance/records'];
             counts['/maintenance/assignments'] = opsCounts['/maintenance/assignments'];
 
-            if (repairIndents.length > 0) {
-                // Pending Store-In (Dispatched for repair but not yet received back in store)
-                counts['/repair/storein'] = repairIndents.filter((i: any) => {
-                    const isOuthouse =
-                        i.approvalStatus === 'Outhouse' || i.routingType === 'OUTHOUSE';
-                    if (!isOuthouse) return false;
-                    const isDispatched = Boolean(
-                        i.outhouseRepair?.transporterName ||
-                        i.outhouseRepair?.sentAt ||
-                        i.taskStatus === 'Sent for Repair' ||
-                        i.taskStatus === 'Store In' ||
-                        i.taskStatus === 'Completed' ||
-                        i.taskStatus === 'Payment Done'
-                    );
-                    const isStoreIn = Boolean(
-                        i.outhouseRepair?.receivedAt ||
-                        i.storeInDetails?.receivedAt ||
-                        i.taskStatus === 'Store In' ||
-                        i.taskStatus === 'Completed' ||
-                        i.taskStatus === 'Payment Done'
-                    );
-                    return isDispatched && !isStoreIn;
-                }).length;
-
-                // Pending Sent Machine (Approved for outhouse repair but not yet dispatched)
-                counts['/repair/sentmachine'] = repairIndents.filter((i: any) => {
-                    const isOuthouse =
-                        i.approvalStatus === 'Outhouse' || i.routingType === 'OUTHOUSE';
-                    if (!isOuthouse) return false;
-                    const isDispatched = Boolean(
-                        i.outhouseRepair?.transporterName ||
-                        i.outhouseRepair?.sentAt ||
-                        i.taskStatus === 'Sent for Repair' ||
-                        i.taskStatus === 'Store In' ||
-                        i.taskStatus === 'Completed' ||
-                        i.taskStatus === 'Payment Done'
-                    );
-                    return !isDispatched;
-                }).length;
-
-                // Pending Repair Payment (Store in completed but payment not settled)
-                counts['/repair/payment'] = repairIndents.filter((i: any) => {
-                    const isOuthouse =
-                        i.approvalStatus === 'Outhouse' || i.routingType === 'OUTHOUSE';
-                    if (!isOuthouse) return false;
-                    const isStoreIn = Boolean(
-                        i.outhouseRepair?.receivedAt ||
-                        i.storeInDetails?.receivedAt ||
-                        i.taskStatus === 'Store In' ||
-                        i.taskStatus === 'Completed' ||
-                        i.taskStatus === 'Payment Done'
-                    );
-                    const remainingDue = i.outhouseRepair?.toBePaidAmount;
-                    const isSettled =
-                        i.taskStatus === 'Payment Done' ||
-                        i.taskStatus === 'Completed' ||
-                        (Boolean(i.outhouseRepair?.paidAt) &&
-                            remainingDue !== undefined &&
-                            remainingDue !== null &&
-                            remainingDue <= 0);
-                    return isStoreIn && !isSettled;
-                }).length;
-            }
-
             return counts;
         } catch (e) {
             console.error('Error computing sidebar badge counts:', e);
@@ -444,6 +364,5 @@ export function useSidebarBadgeCounts({
         hrCounts,
         maintCounts,
         opsCounts,
-        repairIndents,
     ]);
 }

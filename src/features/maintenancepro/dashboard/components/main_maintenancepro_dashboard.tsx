@@ -1,10 +1,11 @@
 'use client';
-import { AlertTriangle, ClipboardList, Fuel, Loader2, Siren, Wrench } from 'lucide-react';
+import { AlertTriangle, CalendarClock, ClipboardList, Fuel, Loader2, Siren, Wrench } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { Link } from 'react-router-dom';
-import { FleetAlertsCard } from '@/features/asset/fleet/components/FleetAlertsCard';
 import { fmtNum } from '@/features/asset/fleet/lib/format';
+import { useAuth } from '@/context/AuthContext';
 import { useProject } from '@/context/ProjectContext';
+import { hasPageAccess } from '@/lib/permissions';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { priorityBadge, priorityLabel, toFirmParam } from '../../shared/lib/common';
@@ -12,6 +13,7 @@ import {
   useDieselThisMonth,
   useMachinesDown,
   useOpenBreakdowns,
+  useOverdueServices,
   useOverdueWorkOrders,
   useWoStats,
 } from '../hooks/useLeanDashboard';
@@ -57,6 +59,9 @@ export default function MaintenanceProDashboard() {
   const breakdowns = useOpenBreakdowns(firmId);
   const down = useMachinesDown(firmId);
   const diesel = useDieselThisMonth(firmId);
+  const { user } = useAuth();
+  const canRecords = hasPageAccess(user, 'maint_records', 'VIEW', 'maintRecords');
+  const services = useOverdueServices(firmId, canRecords);
 
   const attention = [
     ...(overdue.data ?? []).map((w) => ({
@@ -78,10 +83,9 @@ export default function MaintenanceProDashboard() {
   const loadingAttention = overdue.isLoading || breakdowns.isLoading;
 
   return (
-    <div className="space-y-4 p-1">
-      <h1 className="text-xl font-bold">Maintenance</h1>
+    <div className="space-y-4">
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <Tile
           label="Open work orders"
           value={stats.data?.pending}
@@ -109,7 +113,7 @@ export default function MaintenanceProDashboard() {
         <Tile
           label="Machines down"
           value={down.data}
-          to="/maintenance/machines"
+          to="/asset/equipment?status=UNDER_MAINT"
           icon={Wrench}
           tone="bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400"
           loading={down.isLoading}
@@ -117,14 +121,22 @@ export default function MaintenanceProDashboard() {
         <Tile
           label="Diesel issued this month (L)"
           value={diesel.data === undefined ? undefined : fmtNum(diesel.data)}
-          to="/maintenance/reports"
+          to="/asset/diesel-ledger"
           icon={Fuel}
           tone="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400"
           loading={diesel.isLoading}
         />
+        {canRecords && (
+          <Tile
+            label="Overdue services"
+            value={services.data}
+            to="/maintenance/records"
+            icon={CalendarClock}
+            tone="bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-400"
+            loading={services.isLoading}
+          />
+        )}
       </div>
-
-      <FleetAlertsCard />
 
       <Card className="space-y-2 p-4">
         <h3 className="text-sm font-bold">Needs attention</h3>

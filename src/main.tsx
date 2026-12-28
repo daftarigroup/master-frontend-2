@@ -23,7 +23,7 @@ import { ProjectProvider } from './context/ProjectContext';
 import ProjectGuard from './app/guards/ProjectGuard';
 import ViewOnlyGuard from './app/guards/ViewOnlyGuard';
 import { getOrderedNavConfig } from '@/layouts/global/config/navConfig';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 
 import App from './App';
 import { SheetsProvider } from './context/SheetsContext';
@@ -80,6 +80,7 @@ import type { UserPermissions } from './types/sheets';
 import { hasPageAccess } from './components/element/PermissionGuard';
 import Loading from './components/views/Loading';
 const ManageUsers = React.lazy(() => import('./components/views/ManageUsers'));
+const ActivityLogs = React.lazy(() => import('./components/views/ActivityLogs'));
 const RaiseQuery = React.lazy(() => import('./features/query/RaiseQuery'));
 const QueryTracker = React.lazy(() => import('./features/query/QueryTracker'));
 const CreatePO = React.lazy(() => import('./components/views/CreatePO'));
@@ -190,14 +191,10 @@ import {
 
 // Asset Management System Components
 import AssetSystemLayout from '@/systems/asset/layout/AssetSystemLayout';
-import { AssetDashboardPage, AssetListPage, AssetDetailPage, PublicAssetDetailPage, DieselLedgerPage, MachineLogbookPage, EquipmentMasterPage, CostTrackingPage, FleetCostsPage, WorkLogsPage, DocumentsRegisterPage, EquipmentDocumentsPage, EquipmentOnboardingPage } from '@/systems/asset/pages';
+import { DashboardPage, AssetListPage, AssetDetailPage, PublicAssetDetailPage, DieselLedgerPage, FleetCostsPage, WorkLogsPage, DocumentsRegisterPage, EquipmentHubPage, EquipmentPage } from '@/systems/asset/pages';
 
 // Maintenance & Repair (one merged system)
-import MaintenanceSystemLayout from '@/systems/maintenance/layout/MaintenanceSystemLayout';
 import {
-    MaintenanceDashboardPage,
-    MachinesListPage,
-    MachineDetailsPage,
     AddMachinePage,
     MachinePartsPage,
     WorkOrdersPage,
@@ -205,7 +202,6 @@ import {
     PendingApprovalPage,
     MaintenanceReportsPage,
     MaintenanceRecordsPage,
-    MachineRecordPage,
     AssignmentStatusPage,
 } from '@/systems/maintenance/pages';
 
@@ -223,6 +219,17 @@ function RedirectTo({ to, keepSearch = false }: { to: string; keepSearch?: boole
     const merged = new URLSearchParams(own);
     new URLSearchParams(location.search).forEach((v, k) => merged.set(k, v));
     return <Navigate to={{ pathname: path, search: '?' + merged.toString() }} replace />;
+}
+
+/** Old per-machine pages now open the matching tab of the equipment page, keeping their query. */
+function ToEquipment({ tab }: { tab: string }) {
+    const params = useParams();
+    const query = new URLSearchParams(useLocation().search);
+    // the logbook had its own ?tab=
+    const log = tab === 'work' ? query.get('tab') : null;
+    if (log) query.set('log', log);
+    query.set('tab', tab);
+    return <Navigate to={{ pathname: `/asset/equipment/${params.machineId ?? params.id}`, search: '?' + query.toString() }} replace />;
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -1162,6 +1169,7 @@ if (rootElement) {
                                     {/* Admin Sub-Routes */}
                                     <Route path="admin/master-registry" element={<GatedRoute identifier="masterRegistry"><MasterManagement /></GatedRoute>} />
                                     <Route path="admin/manage-users" element={<GatedRoute identifier="manageUsers"><ManageUsers /></GatedRoute>} />
+                                    <Route path="admin/activity-logs" element={<ActivityLogs />} />
                                     <Route path="admin/working-calendar" element={<GatedRoute identifier="workingCalendar"><WorkingCalendar /></GatedRoute>} />
                                     <Route path="admin/holidays" element={<GatedRoute identifier="holidays"><Holidays /></GatedRoute>} />
                                     <Route path="admin/license" element={<Navigate to="/license" replace />} />
@@ -1248,35 +1256,36 @@ if (rootElement) {
                                 {/* Layer 2 ASSET MANAGEMENT SYSTEM MODULE */}
                                 <Route path="asset" element={<AssetSystemLayout />}>
                                     <Route index element={<Navigate to="/asset/dashboard" replace />} />
-                                    <Route path="dashboard" element={<GatedRoute identifier="assetDash"><AssetDashboardPage /></GatedRoute>} />
-                                    <Route path="onboarding" element={<GatedRoute identifier="assetOnboarding"><EquipmentOnboardingPage /></GatedRoute>} />
-                                    <Route path="equipment" element={<GatedRoute identifier="assetEquipment"><EquipmentMasterPage /></GatedRoute>} />
-                                    <Route path="equipment/:id/cost" element={<GatedRoute identifier="assetCost"><CostTrackingPage /></GatedRoute>} />
+                                    <Route path="dashboard" element={<GatedRoute identifier={'dashboardHub' as keyof UserPermissions} selfService><DashboardPage /></GatedRoute>} />
+                                    <Route path="onboarding" element={<RedirectTo to="/asset/equipment?section=onboarding" keepSearch />} />
+                                    <Route path="equipment" element={<GatedRoute identifier={'equipmentHub' as keyof UserPermissions} selfService><EquipmentHubPage /></GatedRoute>} />
+                                    <Route path="equipment/:id" element={<EquipmentPage />} />
+                                    <Route path="equipment/:id/cost" element={<ToEquipment tab="cost" />} />
                                     <Route path="costs" element={<GatedRoute identifier="assetCost"><FleetCostsPage /></GatedRoute>} />
                                     <Route path="assets" element={<GatedRoute identifier="assetAll"><AssetListPage /></GatedRoute>} />
                                     <Route path="asset/:id" element={<GatedRoute identifier="assetAll"><AssetDetailPage /></GatedRoute>} />
                                     <Route path="work-logs" element={<GatedRoute identifier="assetWorkLogs"><WorkLogsPage /></GatedRoute>} />
                                     <Route path="documents" element={<GatedRoute identifier="assetDocuments"><DocumentsRegisterPage /></GatedRoute>} />
-                                    <Route path="documents/:machineId" element={<GatedRoute identifier="assetDocuments"><EquipmentDocumentsPage /></GatedRoute>} />
+                                    <Route path="documents/:machineId" element={<ToEquipment tab="documents" />} />
                                     {/* Daily Entry became Work Logs: old links (with ?machineId=) open the Add form */}
                                     <Route path="daily-entry" element={<RedirectTo to="/asset/work-logs?new=1" keepSearch />} />
                                     <Route path="diesel-ledger" element={<GatedRoute identifier="assetDieselLedger"><DieselLedgerPage /></GatedRoute>} />
-                                    <Route path="machines/:machineId/logbook" element={<GatedRoute identifier="assetAll"><MachineLogbookPage /></GatedRoute>} />
+                                    <Route path="machines/:machineId/logbook" element={<ToEquipment tab="work" />} />
                                 </Route>
 
                                 {/* MAINTENANCE & REPAIR (merged). Every old /repair/* and /maintenance/* URL redirects here. */}
-                                <Route path="maintenance" element={<MaintenanceSystemLayout />}>
+                                <Route path="maintenance" element={<AssetSystemLayout />}>
                                     <Route index element={<Navigate to="/maintenance/dashboard" replace />} />
-                                    <Route path="dashboard" element={<GatedRoute identifier="maintDash"><MaintenanceDashboardPage /></GatedRoute>} />
-                                    <Route path="machines" element={<GatedRoute identifier="maintMachines"><MachinesListPage /></GatedRoute>} />
+                                    <Route path="dashboard" element={<RedirectTo to="/asset/dashboard" keepSearch />} />
+                                    <Route path="machines" element={<RedirectTo to="/asset/equipment" keepSearch />} />
                                     <Route path="machines/new" element={<GatedRoute identifier="maintAddMachine"><AddMachinePage /></GatedRoute>} />
-                                    <Route path="machines/:id" element={<GatedRoute identifier="maintMachines"><MachineDetailsPage /></GatedRoute>} />
+                                    <Route path="machines/:id" element={<ToEquipment tab="overview" />} />
                                     <Route path="machines/:id/parts" element={<GatedRoute identifier="maintMachines"><MachinePartsPage /></GatedRoute>} />
                                     <Route path="work-orders" element={<GatedRoute identifier="maintWorkOrders"><WorkOrdersPage /></GatedRoute>} />
                                     <Route path="approvals" element={<GatedRoute identifier="maintPending"><PendingApprovalPage /></GatedRoute>} />
                                     <Route path="breakdowns" element={<RedirectTo to="/maintenance/work-orders?tab=breakdown" keepSearch />} />
                                     <Route path="records" element={<GatedRoute identifier="maintRecords"><MaintenanceRecordsPage /></GatedRoute>} />
-                                    <Route path="records/:machineId" element={<GatedRoute identifier="maintRecords"><MachineRecordPage /></GatedRoute>} />
+                                    <Route path="records/:machineId" element={<ToEquipment tab="service" />} />
                                     <Route path="assignments" element={<GatedRoute identifier="maintAssignments"><AssignmentStatusPage /></GatedRoute>} />
                                     <Route path="reports" element={<GatedRoute identifier="maintReports"><MaintenanceReportsPage /></GatedRoute>} />
 

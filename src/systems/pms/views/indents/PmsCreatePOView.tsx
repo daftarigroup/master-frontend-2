@@ -412,7 +412,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
     approvedIndents.forEach((ind: any) => {
       // Only approved items that don't have a PO yet; one supplier entry per approved vendor
       const open = (Array.isArray(ind.items) ? ind.items : []).filter(
-        (it: any) => it.indent_status === 'Approved' && (isWO === (it.indent_type === 'Equipment')) && (it.approval_status === 'Approved' || (!it.approval_status && (isWO || ind.stage === 'ManagementApproved'))) && !(it.po_number && String(it.po_number).trim())
+        (it: any) => it.indent_status === 'Approved' && (isWO === (it.indent_type === 'Equipment')) && (it.approval_status === 'Approved' || (!it.approval_status && (ind.stage === 'ManagementApproved' || (isWO && !ind.vendors?.length)))) && !(it.po_number && String(it.po_number).trim())
       );
       const byVendor = new Map<string, any[]>();
       open.forEach((it: any) => {

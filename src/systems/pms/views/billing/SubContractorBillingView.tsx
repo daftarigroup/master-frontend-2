@@ -1,7 +1,8 @@
 // @ts-nocheck
 import { scopeByProjectOrMinor, getActiveProject } from '@/systems/pms/utils/activeProject';
 import React, { useEffect, useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { BillPaymentDialog, useBillPayments, money } from './BillPaymentDialog';
 import { toast } from 'sonner';
 import { openRaBillVoucher } from '@/systems/pms/utils/raBillVoucher';
 import {
@@ -16,7 +17,6 @@ import {
   Building2,
   Calculator,
   Printer,
-  Trash2,
   Layers,
   ArrowRight,
   TrendingUp,
@@ -26,7 +26,6 @@ import {
   getProjects,
   getMinors,
   getRMBills,
-  saveRMBills,
   updateRMBill,
   getProjectOrMinor,
   getActuals,
@@ -45,6 +44,10 @@ const formatCurrency = (val: number) => {
 
 export default function RM2() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { paidOn, loaded: paymentsLoaded, reload: reloadPayments } = useBillPayments('SUBCON');
+  // set when a bill has just been certified, so the payment popup opens straight away
+  const [payId, setPayId] = useState<string>((location.state as any)?.payBillId || '');
   const [activeTab, setActiveTab] = useState<'pending' | 'billed'>('pending');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSubContractor, setSelectedSubContractor] = useState('');
@@ -147,13 +150,13 @@ export default function RM2() {
     });
   }, [bills, selectedSubContractor]);
 
-  const pendingBills = useMemo(() => {
-    return billsWithCalculations.filter(b => b.status === 'pending');
-  }, [billsWithCalculations]);
+  // A certified bill stays in Pending until its whole amount has been paid
+  const balanceOf = (b: any) => Math.max(0, Math.round((Number(b.liveAmount || 0) - paidOn(b.id)) * 100) / 100);
+  const isSettled = (b: any) => b.status === 'billed' && paymentsLoaded && balanceOf(b) <= 0;
 
-  const billedHistory = useMemo(() => {
-    return billsWithCalculations.filter(b => b.status === 'billed');
-  }, [billsWithCalculations]);
+  const pendingBills = billsWithCalculations.filter(b => !isSettled(b));
+  const billedHistory = billsWithCalculations.filter(isSettled);
+  const payBill = billsWithCalculations.find(b => b.id === payId);
 
   const currentList = activeTab === 'pending' ? pendingBills : billedHistory;
 
@@ -170,16 +173,8 @@ export default function RM2() {
         String(b.poNumber || '').toLowerCase().includes(q)
       );
     });
-  }, [currentList, searchQuery]);
+  }, [billsWithCalculations, activeTab, searchQuery, paidOn]);
 
-
-  const handleDeleteBill = (id: string) => {
-    if (!window.confirm('Delete this Sub-Contractor payment voucher record?')) return;
-    const all = getRMBills();
-    saveRMBills(all.filter(b => b.id !== id));
-    toast.success('Sub-Contractor voucher removed');
-    refresh();
-  };
 
   const handlePrint = (bill: any) => {
     const ok = openRaBillVoucher({
@@ -277,12 +272,15 @@ export default function RM2() {
                       <th className="py-2.5 px-2 text-center">Items</th>
                       <th className="py-2.5 px-3 text-right">Actual Length</th>
                       <th className="py-2.5 px-3 text-right">Bill Amount (₹)</th>
+                      <th className="py-2.5 px-3 text-right">Paid (₹)</th>
+                      <th className="py-2.5 px-3 text-right">Balance (₹)</th>
                       <th className="py-2.5 px-2 text-center">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200 font-mono text-[11px]">
                     {filteredList.map(bill => {
                       const isBilled = bill.status === 'billed';
+                      const paid = paidOn(bill.id);
 
                       return (
                         <tr key={bill.id} className="hover:bg-gray-50 transition-colors">
@@ -296,12 +294,20 @@ export default function RM2() {
                                   <Calculator size={13} /> Calculate & Pay
                                 </button>
                               ) : (
+                                <>
+                                <button
+                                  onClick={() => setPayId(bill.id)}
+                                  className="px-2.5 py-1 text-[11px] font-bold bg-purple-600 hover:bg-purple-700 text-white rounded-md cursor-pointer"
+                                >
+                                  {isSettled(bill) ? 'Payments' : 'Pay'}
+                                </button>
                                 <button
                                   onClick={() => handlePrint(bill)}
                                   className="px-2 py-1 text-[11px] font-bold bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-md flex items-center gap-1 cursor-pointer"
                                 >
                                   <Printer size={13} /> Voucher
                                 </button>
+                                </>
                               )}
 
                               <button
@@ -312,15 +318,6 @@ export default function RM2() {
                                 <Eye size={15} />
                               </button>
 
-                              {isBilled && (
-                                <button
-                                  onClick={() => handleDeleteBill(bill.id)}
-                                  className="p-1 hover:bg-rose-100 rounded text-rose-500 cursor-pointer"
-                                  title="Delete"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              )}
                             </div>
                           </td>
 
@@ -368,10 +365,26 @@ export default function RM2() {
                             {formatCurrency(bill.liveAmount)}
                           </td>
 
+                          <td className="py-2.5 px-3 text-right font-semibold text-emerald-700">
+                            {isBilled ? money(paid) : '-'}
+                          </td>
+
+                          <td className="py-2.5 px-3 text-right font-semibold text-rose-700">
+                            {isBilled ? money(balanceOf(bill)) : '-'}
+                          </td>
+
                           <td className="py-2.5 px-2 text-center font-sans">
-                            {isBilled ? (
+                            {isSettled(bill) ? (
                               <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                                 Paid Voucher
+                              </span>
+                            ) : isBilled && paid > 0 ? (
+                              <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                                Partial {Math.floor((paid * 100) / Number(bill.liveAmount))}%
+                              </span>
+                            ) : isBilled ? (
+                              <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                                Unpaid
                               </span>
                             ) : (
                               <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 animate-pulse">
@@ -388,6 +401,17 @@ export default function RM2() {
             </div>
           )}
         </div>
+      )}
+
+      {payBill && (
+        <BillPaymentDialog
+          billType="SUBCON"
+          billRef={payBill.id}
+          title={payBill.billNo || payBill.rmNo}
+          party={payBill.subContractorName}
+          onClose={() => setPayId('')}
+          onChanged={reloadPayments}
+        />
       )}
     </div>
   );

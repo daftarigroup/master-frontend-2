@@ -33,8 +33,10 @@ function Header({ onBack, action }: { onBack: () => void; action: React.ReactNod
   );
 }
 
-export default function MachineRecord() {
-  const { machineId } = useParams<{ machineId: string }>();
+export default function MachineRecord({ machineId: embeddedId }: { machineId?: string } = {}) {
+  const params = useParams<{ machineId: string }>();
+  const machineId = embeddedId ?? params.machineId;
+  const embedded = !!embeddedId;
   const navigate = useNavigate();
   const desktop = useIsDesktop();
   const { user } = useAuth();
@@ -84,8 +86,14 @@ export default function MachineRecord() {
 
   return (
     <div className="space-y-3 lg:space-y-4">
-      <Header onBack={back} action={desktop ? scheduleBtn('') : null} />
-      <MachineHeaderCard machine={s.machine} />
+      {embedded ? (
+        desktop && <div className="flex justify-end">{scheduleBtn('')}</div>
+      ) : (
+        <>
+          <Header onBack={back} action={desktop ? scheduleBtn('') : null} />
+          <MachineHeaderCard machine={s.machine} />
+        </>
+      )}
 
       {desktop ? (
         <>
@@ -93,13 +101,13 @@ export default function MachineRecord() {
             <div className="col-span-2"><OverviewMain s={s} a={actions} /></div>
             <div className="space-y-3">
               <OverviewSide s={s} desktop />
-              <DocumentsSummaryCard machineId={mid} />
+              {!embedded && <DocumentsSummaryCard machineId={mid} />}
             </div>
           </div>
           <Tabs value={tab === 'overview' ? 'history' : tab} onValueChange={setTab}>
             <TabsList>
               <TabsTrigger value="history" className={TAB}>Service History</TabsTrigger>
-              <TabsTrigger value="documents" className={TAB}>Documents</TabsTrigger>
+              {!embedded && <TabsTrigger value="documents" className={TAB}>Documents</TabsTrigger>}
               <TabsTrigger value="parts" className={TAB}>Parts Used</TabsTrigger>
             </TabsList>
             <TabsContent value="history" className="mt-3"><HistoryTab machineId={mid} unit={s.machine.readingUnit} /></TabsContent>
@@ -113,7 +121,7 @@ export default function MachineRecord() {
             <TabsList className="w-max min-w-full">
               <TabsTrigger value="overview" className={TAB}>Overview</TabsTrigger>
               <TabsTrigger value="history" className={TAB}>Service History</TabsTrigger>
-              <TabsTrigger value="documents" className={TAB}>Documents</TabsTrigger>
+              {!embedded && <TabsTrigger value="documents" className={TAB}>Documents</TabsTrigger>}
               <TabsTrigger value="parts" className={TAB}>Parts Used</TabsTrigger>
             </TabsList>
           </div>

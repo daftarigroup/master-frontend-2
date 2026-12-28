@@ -51,6 +51,7 @@ export interface NavItem {
   icon: LucideIcon;
   gateKey?: string;
   hidden?: boolean;
+  superAdminOnly?: boolean;
   /** Consecutive items with the same parent are shown under one sidebar dropdown */
   parent?: string;
 }
@@ -208,6 +209,7 @@ export const NAV_CONFIG: SystemNavConfig[] = [
         title: 'User Management',
         items: [
           { name: 'Manage Users', path: '/store/admin/manage-users', icon: Users, gateKey: 'manageUsers' },
+          { name: 'Activity Logs', path: '/store/admin/activity-logs', icon: History, superAdminOnly: true },
         ],
       },
       {
@@ -393,46 +395,51 @@ export const NAV_CONFIG: SystemNavConfig[] = [
   },
   {
     id: 'asset',
-    name: 'Asset Management',
+    name: 'Assets & Maintenance',
     icon: Box,
     accentClassName: 'blue',
     dashboardPath: '/asset/dashboard',
     groups: [
       {
-        key: 'asset_overview',
+        key: 'am_overview',
         title: 'Overview',
         items: [
-          { name: 'Dashboard', path: '/asset/dashboard', icon: LayoutDashboard, gateKey: 'assetDash' },
-          { name: 'All Assets', path: '/asset/assets', icon: Package, gateKey: 'assetAll' },
-          { name: 'Onboarding', path: '/asset/onboarding', icon: PackageCheck, gateKey: 'assetOnboarding' },
-          { name: 'Equipment Master', path: '/asset/equipment', icon: Truck, gateKey: 'assetEquipment' },
-          { name: 'Equipment Cost', path: '/asset/costs', icon: IndianRupee, gateKey: 'assetCost' },
-          { name: 'Work Logs', path: '/asset/work-logs', icon: Fuel, gateKey: 'assetWorkLogs' },
-          { name: 'Diesel Logs', path: '/asset/diesel-ledger', icon: Droplets, gateKey: 'assetDieselLedger' },
-          { name: 'Documents', path: '/asset/documents', icon: FileText, gateKey: 'assetDocuments' },
+          { name: 'Dashboard', path: '/asset/dashboard', icon: LayoutDashboard, gateKey: 'dashboardHub' },
+          { name: 'Reports', path: '/maintenance/reports', icon: BarChart, gateKey: 'maintReports' },
         ],
       },
-    ],
-  },
-  {
-    id: 'maintenance',
-    name: 'Maintenance & Repair',
-    icon: Wrench,
-    accentClassName: 'emerald',
-    dashboardPath: '/maintenance/dashboard',
-    groups: [
       {
-        key: 'maint_overview',
-        title: 'Overview',
+        key: 'am_register',
+        title: 'Register',
         items: [
-          { name: 'Dashboard', path: '/maintenance/dashboard', icon: LayoutDashboard, gateKey: 'maintDash' },
-          { name: 'All Machine', path: '/maintenance/machines', icon: Settings, gateKey: 'maintMachines' },
-          { name: 'Add Equipment', path: '/maintenance/machines/new', icon: PlusCircle, gateKey: 'maintAddMachine' },
-          { name: 'Assignment', path: '/maintenance/assignments', icon: MapPinned, gateKey: 'maintAssignments' },
+          { name: 'Equipment', path: '/asset/equipment', icon: Truck, gateKey: 'equipmentHub' },
+          { name: 'All Assets', path: '/asset/assets', icon: Package, gateKey: 'assetAll' },
+        ],
+      },
+      {
+        key: 'am_daily',
+        title: 'Daily Operations',
+        items: [
+          { name: 'Work Logs', path: '/asset/work-logs', icon: Fuel, gateKey: 'assetWorkLogs' },
+          { name: 'Diesel Logs', path: '/asset/diesel-ledger', icon: Droplets, gateKey: 'assetDieselLedger' },
+          { name: 'Assignments', path: '/maintenance/assignments', icon: MapPinned, gateKey: 'maintAssignments' },
+        ],
+      },
+      {
+        key: 'am_maintenance',
+        title: 'Maintenance',
+        items: [
           { name: 'Work Orders', path: '/maintenance/work-orders', icon: ClipboardCheck, gateKey: 'maintWorkOrders' },
           { name: 'Approvals', path: '/maintenance/approvals', icon: ShieldCheck, gateKey: 'maintPending' },
-          { name: 'Maintenance Records', path: '/maintenance/records', icon: CalendarClock, gateKey: 'maintRecords' },
-          { name: 'Reports', path: '/maintenance/reports', icon: BarChart, gateKey: 'maintReports' },
+          { name: 'Service Schedule', path: '/maintenance/records', icon: CalendarClock, gateKey: 'maintRecords' },
+        ],
+      },
+      {
+        key: 'am_records',
+        title: 'Records & Cost',
+        items: [
+          { name: 'Documents', path: '/asset/documents', icon: FileText, gateKey: 'assetDocuments' },
+          { name: 'Equipment Cost', path: '/asset/costs', icon: IndianRupee, gateKey: 'assetCost' },
         ],
       },
     ],
@@ -449,7 +456,8 @@ export const NAV_CONFIG: SystemNavConfig[] = [
         title: '',
         items: [
           { name: 'All Projects', path: '/pms/projects', icon: Building2 },
-          { name: 'Dashboard', path: '/pms/budget/dashboard', icon: LayoutDashboard, gateKey: 'pmsBilling', parent: 'Budget' },
+          { name: 'Dashboard', path: '/pms/dashboard', icon: LayoutDashboard },
+          { name: 'Budget Dashboard', path: '/pms/budget/dashboard', icon: LayoutDashboard, gateKey: 'pmsBilling', parent: 'Budget' },
           { name: 'Budget Issue', path: '/pms/budget/issue', icon: PlusCircle, gateKey: 'pmsBilling', parent: 'Budget' },
           { name: 'Budget Tracking', path: '/pms/budget/tracking', icon: BarChart, gateKey: 'pmsBilling', parent: 'Budget' },
           { name: 'Create Indent', path: '/pms/indents/create', icon: PlusCircle, gateKey: 'pmsCreateIndent', parent: 'Contracts' },
@@ -496,6 +504,7 @@ export const getSystemIdFromPath = (pathname: string): string => {
 
   if (
     pathname.startsWith('/store/admin/manage-users') ||
+    pathname.startsWith('/store/admin/activity-logs') ||
     pathname.startsWith('/store/admin/working-calendar') ||
     pathname.startsWith('/store/admin/holidays') ||
     pathname.startsWith('/store/admin/master-registry') ||
@@ -509,8 +518,7 @@ export const getSystemIdFromPath = (pathname: string): string => {
   if (pathname.startsWith('/document') || pathname.startsWith('/loan')) return 'document';
   if (pathname.startsWith('/petty-cash')) return 'petty_cash';
   if (pathname.startsWith('/hr')) return 'hr';
-  if (pathname.startsWith('/asset')) return 'asset';
-  if (pathname.startsWith('/maintenance') || pathname.startsWith('/maintenancepro') || pathname.startsWith('/repair')) return 'maintenance';
+  if (pathname.startsWith('/asset') || pathname.startsWith('/maintenance') || pathname.startsWith('/repair')) return 'asset';
   if (pathname.startsWith('/pms')) return 'pms';
   if (pathname.startsWith('/query')) return 'query';
 

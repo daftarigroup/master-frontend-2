@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useProjectOrMinor } from '@/systems/pms/data/hooks';
 import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Building2, MapPin, Calendar, Tag, Search, User, Check, X } from 'lucide-react';
+import { ArrowLeft, Building2, MapPin, Calendar, Tag, Search, Check, X } from 'lucide-react';
 import { getProjects, getDesignByProject, getExecutions, getActuals, getProjectOrMinor } from '@/systems/pms/utils/storageManager';
 import { buildChainageDiffMap, allStagesDone } from '@/systems/pms/utils/helpers';
 import DataTable from '@/systems/pms/components/DataTable';
@@ -57,6 +57,50 @@ const TYPE_COLORS = { Design: 'text-gray-500', Execution: 'text-indigo-600', Act
 const TypeBadge = ({ type }) => (
   <span className={`${TYPE_COLORS[type] || 'text-gray-500'} font-bold text-[10px] uppercase tracking-wide`}>{type}</span>
 );
+
+// A header cell split in two: the label on top, E (Execution) and A (Actual) underneath
+const splitHeader = (label) => ({
+  name: label,
+  label: (
+    <div className="flex flex-col items-stretch gap-1">
+      <span>{label}</span>
+      <div className="flex border-t border-gray-300 pt-1 text-[10px] font-bold tracking-wide">
+        <span className="flex-1 min-w-[64px] text-indigo-600">E</span>
+        <span className="flex-1 min-w-[64px] text-emerald-600 border-l border-gray-200">A</span>
+      </div>
+    </div>
+  )
+});
+
+// One table cell holding the Execution reading (left) and the Actual reading (right)
+const SplitCell = ({ e, a, eClass = '', aClass = '' }) => (
+  <td className="p-0 text-center text-[11px] whitespace-nowrap">
+    <div className="flex">
+      <div className={`flex-1 min-w-[64px] px-2 py-2.5 flex items-center justify-center ${eClass}`}>{e}</div>
+      <div className={`flex-1 min-w-[64px] px-2 py-2.5 flex items-center justify-center border-l border-gray-100 ${aClass}`}>{a}</div>
+    </div>
+  </td>
+);
+
+const BackFillBadge = ({ flags, type }) => {
+  if (!flags) return <span className="text-gray-300">-</span>;
+  if (flags.backFilling === false) return <BoolBadge value={false} />;
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <BoolBadge value={true} />
+      {flags.backFillingValue ? (
+        <span className={`font-semibold ${type === 'Actual' ? 'text-emerald-700' : 'text-indigo-600'}`}>{flags.backFillingValue}</span>
+      ) : null}
+    </span>
+  );
+};
+
+const ValveText = ({ value, type }) =>
+  value ? (
+    <span className={`font-semibold ${type === 'Actual' ? 'text-emerald-700' : 'text-indigo-600'}`}>{value}</span>
+  ) : (
+    <span className="text-gray-300">-</span>
+  );
 
 // True/False badge for the stage checkboxes and the combined Status column - shown as a
 // dash for Design rows, which don't carry these flags
@@ -206,7 +250,7 @@ export default function AutoComparison() {
   }, [projectNo, projRes.data]);
 
   // Unique Pipe Dia values across Design, Execution and Actual snapshots, sorted ascending
-  // (small to high) - rendered as extra headers after the Type column
+  // (small to high) - rendered as extra headers after the Status column
   const uniquePipeDias = Array.from(new Set(groups.flatMap(g => [g.design?.pipeDia, g.execution?.pipeDia, g.actual?.pipeDia])))
     .filter(v => v !== undefined && v !== null && v !== '')
     .sort((a, b) => Number(a) - Number(b));
@@ -222,7 +266,13 @@ export default function AutoComparison() {
     Actual: buildChainageDiffMap(bySerialNo, g => g.actual?.chainage, g => g.key)
   };
 
-  const tableHeaders = ["Serial No", "Alignment", ...MEASURE_COLUMNS.map(col => col.label), "Type", "Excavation", "Pipe Laying", "Back Filling", "Valve", "Status", ...uniquePipeDias.map(String)];
+  const tableHeaders = [
+    "Serial No",
+    "Alignment",
+    ...MEASURE_COLUMNS.map(col => splitHeader(col.label)),
+    ...["Excavation", "Pipe Laying", "Back Filling", "Valve", "Status"].map(splitHeader),
+    ...uniquePipeDias.map(dia => splitHeader(String(dia)))
+  ];
 
   const uniqueAlignments = Array.from(new Set(groups.map(g => g.alignment))).filter(Boolean).sort();
   const alignmentOptions = uniqueAlignments.map(a => ({ value: a, label: a }));
@@ -252,12 +302,11 @@ export default function AutoComparison() {
     '',
     '',
     '',
-    '',
     ...uniquePipeDias.map(dia => (
       <div key={dia} className="flex items-center justify-center gap-2 whitespace-nowrap">
-        {['Design', 'Execution', 'Actual'].map(type => {
+        {['Execution', 'Actual'].map(type => {
           const total = filteredGroups.reduce((sum, group) => {
-            const values = type === 'Design' ? group.design : type === 'Execution' ? group.execution : group.actual;
+            const values = type === 'Execution' ? group.execution : group.actual;
             if (String(values?.pipeDia) !== String(dia)) return sum;
             const diff = chainageDiffMapsByType[type].get(group.key);
             return diff !== undefined ? sum + diff : sum;
@@ -272,118 +321,122 @@ export default function AutoComparison() {
     ))
   ];
 
-  // Each group becomes three grouped rows: Design, Execution, Actual (both compared against Design)
-  // Serial No is the design row's original position in ViewDesign - not recomputed here
-  const displayRows = filteredGroups.flatMap((group) => {
-    const base = { serialNo: group.serialNo, alignment: group.alignment, entryId: group.key };
-    return [
-      { ...base, key: `${group.key}-design`, groupFirst: true, values: group.design, type: 'Design', flags: null, valveDisplay: group.designValve },
-      { ...base, key: `${group.key}-execution`, groupFirst: false, values: group.execution, type: 'Execution', compareTo: group.design, flags: group.executionFlags, valveDisplay: group.executionFlags?.valveName },
-      { ...base, key: `${group.key}-actual`, groupFirst: false, values: group.actual, type: 'Actual', compareTo: group.design, flags: group.actualFlags, valveDisplay: group.actualFlags?.valveName }
-    ];
-  });
+  // One row per group: Execution (E) and Actual (A) readings sit side by side, both compared against Design
+  const displayRows = filteredGroups.map((group) => ({
+    key: group.key,
+    entryId: group.key,
+    serialNo: group.serialNo,
+    alignment: group.alignment,
+    design: group.design,
+    execution: group.execution,
+    actual: group.actual,
+    executionFlags: group.executionFlags,
+    actualFlags: group.actualFlags
+  }));
 
   const renderRow = (item) => (
-    <tr key={item.key} className={`transition-colors border-b border-gray-100 hover:bg-gray-50/70 ${item.groupFirst ? 'border-t-2 border-t-gray-200' : ''}`}>
-      <td className="px-4 py-2.5 text-center text-xs text-indigo-600 font-bold whitespace-nowrap">{item.groupFirst ? item.serialNo : ''}</td>
-      <td className="px-4 py-2.5 text-center text-[11px] text-gray-700 whitespace-nowrap">{item.groupFirst ? item.alignment : ''}</td>
+    <tr key={item.key} className="transition-colors border-b border-gray-100 hover:bg-gray-50/70">
+      <td className="px-4 py-2.5 text-center text-xs text-indigo-600 font-bold whitespace-nowrap">{item.serialNo}</td>
+      <td className="px-4 py-2.5 text-center text-[11px] text-gray-700 whitespace-nowrap">{item.alignment}</td>
       {MEASURE_COLUMNS.map(col => {
-        const val = item.values?.[col.key];
-        const status = item.compareTo ? getFieldStatus(item.compareTo[col.key], val) : null;
+        const eVal = item.execution?.[col.key];
+        const aVal = item.actual?.[col.key];
+        const eStatus = getFieldStatus(item.design?.[col.key], eVal);
+        const aStatus = getFieldStatus(item.design?.[col.key], aVal);
         return (
-          <td key={col.key} className={`px-4 py-2.5 text-center text-[11px] whitespace-nowrap ${status ? cellClass(status) : 'text-gray-700'}`}>
-            {displayVal(val)}
-          </td>
+          <SplitCell
+            key={col.key}
+            e={displayVal(eVal)}
+            a={displayVal(aVal)}
+            eClass={eStatus ? cellClass(eStatus) : 'text-gray-700'}
+            aClass={aStatus ? cellClass(aStatus) : 'text-gray-700'}
+          />
         );
       })}
-      <td className="px-4 py-2.5 text-center whitespace-nowrap"><TypeBadge type={item.type} /></td>
-      <td className="px-4 py-2.5 text-center text-[11px] whitespace-nowrap"><BoolBadge value={item.flags ? item.flags.excavation !== false : null} /></td>
-      <td className="px-4 py-2.5 text-center text-[11px] whitespace-nowrap"><BoolBadge value={item.flags ? item.flags.pipeLaying !== false : null} /></td>
-      <td className="px-4 py-2.5 text-center text-[11px] whitespace-nowrap">
-        {item.flags && item.flags.backFilling !== false ? (
-          <span className="inline-flex items-center gap-1.5">
-            <BoolBadge value={true} />
-            {item.flags.backFillingValue ? (
-              <span className={`font-semibold ${item.type === 'Actual' ? 'text-emerald-700' : 'text-indigo-600'}`}>{item.flags.backFillingValue}</span>
-            ) : null}
-          </span>
-        ) : (
-          <BoolBadge value={false} />
-        )}
-      </td>
-      <td className="px-4 py-2.5 text-center text-[11px] whitespace-nowrap">
-        {item.valveDisplay ? (
-          <span className={`font-semibold ${item.type === 'Actual' ? 'text-emerald-700' : 'text-indigo-600'}`}>
-            {item.valveDisplay}
-          </span>
-        ) : (
-          <span className="text-gray-300">-</span>
-        )}
-      </td>
-      <td className="px-4 py-2.5 text-center text-[11px] whitespace-nowrap"><BoolBadge value={item.flags ? allStagesDone(item.flags) : null} /></td>
+      <SplitCell
+        key="excavation"
+        e={<BoolBadge value={item.executionFlags ? item.executionFlags.excavation !== false : null} />}
+        a={<BoolBadge value={item.actualFlags ? item.actualFlags.excavation !== false : null} />}
+      />
+      <SplitCell
+        key="pipeLaying"
+        e={<BoolBadge value={item.executionFlags ? item.executionFlags.pipeLaying !== false : null} />}
+        a={<BoolBadge value={item.actualFlags ? item.actualFlags.pipeLaying !== false : null} />}
+      />
+      <SplitCell
+        key="backFilling"
+        e={<BackFillBadge flags={item.executionFlags} type="Execution" />}
+        a={<BackFillBadge flags={item.actualFlags} type="Actual" />}
+      />
+      <SplitCell
+        key="valve"
+        e={<ValveText value={item.executionFlags?.valveName} type="Execution" />}
+        a={<ValveText value={item.actualFlags?.valveName} type="Actual" />}
+      />
+      <SplitCell
+        key="status"
+        e={<BoolBadge value={item.executionFlags ? allStagesDone(item.executionFlags) : null} />}
+        a={<BoolBadge value={item.actualFlags ? allStagesDone(item.actualFlags) : null} />}
+      />
       {uniquePipeDias.map(dia => {
-        const ownPipeDia = item.values?.pipeDia;
-        const isMatch = ownPipeDia !== undefined && ownPipeDia !== null && ownPipeDia !== '' && String(ownPipeDia) === String(dia);
-        const diff = isMatch ? chainageDiffMapsByType[item.type]?.get(item.entryId) : undefined;
+        const diffFor = (type, values) => {
+          const own = values?.pipeDia;
+          const isMatch = own !== undefined && own !== null && own !== '' && String(own) === String(dia);
+          return isMatch ? chainageDiffMapsByType[type]?.get(item.entryId) : undefined;
+        };
+        const eDiff = diffFor('Execution', item.execution);
+        const aDiff = diffFor('Actual', item.actual);
         return (
-          <td key={`dia-${dia}`} className={`px-4 py-2.5 text-center text-[11px] whitespace-nowrap ${diff !== undefined ? 'text-gray-700 font-semibold' : 'text-gray-300'}`}>
-            {diff !== undefined ? diff.toFixed(3) : '-'}
-          </td>
+          <SplitCell
+            key={`dia-${dia}`}
+            e={eDiff !== undefined ? eDiff.toFixed(3) : '-'}
+            a={aDiff !== undefined ? aDiff.toFixed(3) : '-'}
+            eClass={eDiff !== undefined ? 'text-gray-700 font-semibold' : 'text-gray-300'}
+            aClass={aDiff !== undefined ? 'text-gray-700 font-semibold' : 'text-gray-300'}
+          />
         );
       })}
     </tr>
   );
 
   const renderCard = (item) => (
-    <div key={item.key} className={`rounded-lg border border-gray-200 shadow-sm p-3 space-y-1.5 bg-white ${item.groupFirst ? 'mt-1' : ''}`}>
-      {item.groupFirst && (
-        <div className="flex justify-between items-start border-b border-gray-200 pb-1.5 mb-1">
-          <span className="text-[9px] text-indigo-500 uppercase tracking-widest">#{item.serialNo}</span>
-          <span className="text-[10px] text-gray-700 font-medium">Alignment: {item.alignment}</span>
-        </div>
-      )}
-      <div className="flex justify-between items-center">
-        <TypeBadge type={item.type} />
+    <div key={item.key} className="rounded-lg border border-gray-200 shadow-sm p-3 space-y-1.5 bg-white mt-1">
+      <div className="flex justify-between items-start border-b border-gray-200 pb-1.5 mb-1">
+        <span className="text-[9px] text-indigo-500 uppercase tracking-widest">#{item.serialNo}</span>
+        <span className="text-[10px] text-gray-700 font-medium">Alignment: {item.alignment}</span>
       </div>
-      <div className="grid grid-cols-2 gap-1 text-[10px]">
+      <div className="grid grid-cols-[1fr_auto_auto] gap-x-2 gap-y-1 text-[10px] items-center">
+        <span />
+        <span className="text-center font-bold text-indigo-600 min-w-[56px]">E</span>
+        <span className="text-center font-bold text-emerald-600 min-w-[56px]">A</span>
         {MEASURE_COLUMNS.map(col => {
-          const val = item.values?.[col.key];
-          const status = item.compareTo ? getFieldStatus(item.compareTo[col.key], val) : null;
+          const eVal = item.execution?.[col.key];
+          const aVal = item.actual?.[col.key];
+          const eStatus = getFieldStatus(item.design?.[col.key], eVal);
+          const aStatus = getFieldStatus(item.design?.[col.key], aVal);
           return (
-            <div key={col.key} className={`flex justify-between px-1.5 py-0.5 rounded ${status ? cellClass(status) : ''}`}>
-              <span className="text-gray-500">{col.label}:</span>
-              <span className={status ? '' : 'text-gray-800'}>{displayVal(val)}</span>
-            </div>
+            <React.Fragment key={col.key}>
+              <span className="text-gray-500">{col.label}</span>
+              <span className={`text-center rounded px-1.5 py-0.5 ${eStatus ? cellClass(eStatus) : 'text-gray-800'}`}>{displayVal(eVal)}</span>
+              <span className={`text-center rounded px-1.5 py-0.5 ${aStatus ? cellClass(aStatus) : 'text-gray-800'}`}>{displayVal(aVal)}</span>
+            </React.Fragment>
           );
         })}
-      </div>
-      <div className="grid grid-cols-2 gap-1 text-[10px] pt-1 border-t border-gray-100">
-        <div className="flex justify-between px-1.5 py-0.5 rounded">
-          <span className="text-gray-500">Excavation:</span>
-          <BoolBadge value={item.flags ? item.flags.excavation !== false : null} />
-        </div>
-        <div className="flex justify-between px-1.5 py-0.5 rounded">
-          <span className="text-gray-500">Pipe Laying:</span>
-          <BoolBadge value={item.flags ? item.flags.pipeLaying !== false : null} />
-        </div>
-        <div className="flex justify-between px-1.5 py-0.5 rounded">
-          <span className="text-gray-500">Back Filling:</span>
-          <BoolBadge value={item.flags ? item.flags.backFilling !== false : null} />
-        </div>
-        <div className="flex justify-between px-1.5 py-0.5 rounded">
-          <span className="text-gray-500">Valve:</span>
-          {item.valveDisplay ? (
-            <span className={`font-semibold ${item.type === 'Actual' ? 'text-emerald-700' : 'text-indigo-600'}`}>
-              {item.valveDisplay}
-            </span>
-          ) : (
-            <span className="text-gray-400">-</span>
-          )}
-        </div>
-        <div className="flex justify-between px-1.5 py-0.5 rounded">
-          <span className="text-gray-500">Status:</span>
-          <BoolBadge value={item.flags ? allStagesDone(item.flags) : null} />
-        </div>
+        <span className="text-gray-500 pt-1 border-t border-gray-100">Excavation</span>
+        <span className="text-center pt-1 border-t border-gray-100"><BoolBadge value={item.executionFlags ? item.executionFlags.excavation !== false : null} /></span>
+        <span className="text-center pt-1 border-t border-gray-100"><BoolBadge value={item.actualFlags ? item.actualFlags.excavation !== false : null} /></span>
+        <span className="text-gray-500">Pipe Laying</span>
+        <span className="text-center"><BoolBadge value={item.executionFlags ? item.executionFlags.pipeLaying !== false : null} /></span>
+        <span className="text-center"><BoolBadge value={item.actualFlags ? item.actualFlags.pipeLaying !== false : null} /></span>
+        <span className="text-gray-500">Back Filling</span>
+        <span className="text-center"><BackFillBadge flags={item.executionFlags} type="Execution" /></span>
+        <span className="text-center"><BackFillBadge flags={item.actualFlags} type="Actual" /></span>
+        <span className="text-gray-500">Valve</span>
+        <span className="text-center"><ValveText value={item.executionFlags?.valveName} type="Execution" /></span>
+        <span className="text-center"><ValveText value={item.actualFlags?.valveName} type="Actual" /></span>
+        <span className="text-gray-500">Status</span>
+        <span className="text-center"><BoolBadge value={item.executionFlags ? allStagesDone(item.executionFlags) : null} /></span>
+        <span className="text-center"><BoolBadge value={item.actualFlags ? allStagesDone(item.actualFlags) : null} /></span>
       </div>
     </div>
   );
@@ -457,7 +510,7 @@ export default function AutoComparison() {
 
       {/* Project Header */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 md:p-5 mx-2 sm:mx-0">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
           <div className="flex items-start gap-2 min-w-0">
             <Building2 size={20} className="text-indigo-500 mt-0.5 flex-shrink-0" />
             <div className="min-w-0">
@@ -474,13 +527,6 @@ export default function AutoComparison() {
               </div>
             </div>
           )}
-          <div className="flex items-start gap-2 min-w-0">
-            <User size={20} className="text-indigo-500 mt-0.5 flex-shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[11px] md:text-xs font-bold text-gray-500 uppercase tracking-wide">Contractor</p>
-              <p className="text-base md:text-lg text-gray-900 font-bold truncate">{project.contractorName || '-'}</p>
-            </div>
-          </div>
           <div className="flex items-start gap-2 min-w-0">
             <Calendar size={20} className="text-indigo-500 mt-0.5 flex-shrink-0" />
             <div className="min-w-0">

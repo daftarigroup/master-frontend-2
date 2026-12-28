@@ -172,8 +172,16 @@ export async function deleteProject(id: number | string): Promise<void> {
 }
 
 export const pmsApi = {
+  // Dashboard
+  getDashboard: (idOrSerial: string, fresh = false) =>
+    apiClient.get<{ success: boolean; data: any }>(`/pms/projects/${encodeURIComponent(idOrSerial)}/dashboard`, fresh ? { params: { fresh: 1 } } : undefined),
+
+  setBudget: (idOrSerial: string, budget_amount: number | null) =>
+    apiClient.patch<{ success: boolean; data: any }>(`/pms/projects/${encodeURIComponent(idOrSerial)}/budget`, { budget_amount }),
+
   // Projects
-  listProjects: (params?: { search?: string; status?: string }) =>
+  /** light: without the work order file, for screens that only need names and numbers */
+  listProjects: (params?: { search?: string; status?: string; light?: 1 }) =>
     apiClient.get<{ success: boolean; data: PMSProject[] }>('/pms/projects', { params }),
 
   getProject: (idOrSerial: string) =>
