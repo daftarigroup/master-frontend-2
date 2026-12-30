@@ -40,7 +40,7 @@ function toBillPdf(bill: any): BillPdfProps {
         { label: 'S/N', width: '6%' },
         { label: 'Particulars', width: '49%', align: 'left' },
         { label: 'Hours', width: '12%', align: 'right' },
-        { label: 'Rate / Hour', width: '15%', align: 'right' },
+        { label: 'Rate / Day (8 hrs)', width: '15%', align: 'right' },
         { label: 'Amount (Rs.)', width: '18%', align: 'right' },
       ],
       rows: [
@@ -48,13 +48,13 @@ function toBillPdf(bill: any): BillPdfProps {
         ['2', 'Minimum hours for the period (as per Work Order)', num(bill.min_hours), '', ''],
         [
           '3',
-          bill.extra_hours > 0
+          (bill.extra_hours > 0
             ? `Billable hours (actual exceeds minimum by ${num(bill.extra_hours)} hrs)`
             : bill.shortfall_hours > 0
               ? `Billable hours (short of minimum by ${num(bill.shortfall_hours)} hrs, billed at minimum)`
-              : 'Billable hours',
+              : 'Billable hours') + ` = ${num(bill.billable_hours / 8)} days`,
           num(bill.billable_hours),
-          amount(bill.rate_per_hour),
+          amount(bill.rate_per_hour * 8),
           amount(bill.base_amount),
         ],
       ],

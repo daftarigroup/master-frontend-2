@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Hired equipment billing: pay max(actual runtime hours, minimum monthly hours) x rate per hour, for a From–To date range
+// Hired equipment billing: pay max(actual runtime hours, minimum monthly hours) / 8 x rate per day (8 hours = 1 day), for a From–To date range
 // (the monthly minimum is prorated by days).
 // Actual hours come from the machine's APPROVED work logs (Assets > Work Logs) in those dates. Logs that are pending,
 // rejected or still open are left out and reported as warnings rather than quietly dropped.
@@ -64,12 +64,12 @@ export default function EquipmentBillingView() {
     setSel(c);
     setPreview(null);
     setMinHours(c.min_monthly_hours ? String(c.min_monthly_hours) : '');
-    setRate(c.rate_per_hour ? String(c.rate_per_hour) : '');
+    setRate(c.rate_per_day ? String(c.rate_per_day) : '');
     setGst(String(c.gst_percent ?? 18));
     setRemarks('');
   };
 
-  const params = () => ({ machine_id: sel.machine_id, from_date: fromDate, to_date: toDate, min_hours: minHours, rate_per_hour: rate, gst_percent: gst });
+  const params = () => ({ machine_id: sel.machine_id, from_date: fromDate, to_date: toDate, min_hours: minHours, rate_per_day: rate, gst_percent: gst });
 
   const calculate = async () => {
     if (!sel) return;
@@ -146,7 +146,7 @@ export default function EquipmentBillingView() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  {['Equipment', 'Reg. No', 'Meter', 'Work Order', 'Project', 'Vendor', 'Min Hrs/Month', 'Rate / Hour', ''].map((h) => (
+                  {['Equipment', 'Reg. No', 'Meter', 'Work Order', 'Project', 'Vendor', 'Min Hrs/Month', 'Rate / Day (8 hrs)', ''].map((h) => (
                     <TableHead key={h} className="text-xs font-bold">{h}</TableHead>
                   ))}
                 </TableRow>
@@ -168,7 +168,7 @@ export default function EquipmentBillingView() {
                     <TableCell>{c.project_name}</TableCell>
                     <TableCell>{c.vendor_name}</TableCell>
                     <TableCell>{c.min_monthly_hours || <span className="text-amber-700 font-semibold">not set</span>}</TableCell>
-                    <TableCell>{c.rate_per_hour ? inr(c.rate_per_hour) : <span className="text-amber-700 font-semibold">not set</span>}</TableCell>
+                    <TableCell>{c.rate_per_day ? inr(c.rate_per_day) : <span className="text-amber-700 font-semibold">not set</span>}</TableCell>
                     <TableCell>
                       <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => pick(c)}>Select</Button>
                       {c.ready === false && <div className="text-[10px] text-amber-700 mt-0.5 max-w-[12rem]">{c.blocked_reason} — enter both below.</div>}
@@ -191,7 +191,7 @@ export default function EquipmentBillingView() {
                 <div className="space-y-1"><Label className="text-xs">From date</Label><Input type="date" value={fromDate} max={toDate} onChange={(e) => { setFromDate(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
                 <div className="space-y-1"><Label className="text-xs">To date</Label><Input type="date" value={toDate} min={fromDate} onChange={(e) => { setToDate(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
                 <div className="space-y-1"><Label className="text-xs">Min hours / month</Label><Input type="number" min="1" step="any" value={minHours} onChange={(e) => { setMinHours(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
-                <div className="space-y-1"><Label className="text-xs">Rate per hour (₹)</Label><Input type="number" min="0" step="any" value={rate} onChange={(e) => { setRate(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
+                <div className="space-y-1"><Label className="text-xs">Rate per day, 8 hrs (₹)</Label><Input type="number" min="0" step="any" value={rate} onChange={(e) => { setRate(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
                 <div className="space-y-1"><Label className="text-xs">GST %</Label><Input type="number" min="0" step="any" value={gst} onChange={(e) => { setGst(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
                 <div className="flex items-end"><Button onClick={calculate} disabled={busy} className="h-9 text-xs gap-1.5 w-full"><Calculator className="w-3.5 h-3.5" /> Calculate</Button></div>
               </div>
@@ -290,7 +290,7 @@ export default function EquipmentBillingView() {
           <Table>
             <TableHeader>
               <TableRow>
-                {['Bill No', 'Period', 'Equipment', 'Work Order', 'Project', 'Actual', 'Min', 'Billable', 'Rate/Hr', 'Total', 'Paid', 'Balance', 'Status', 'Payment', ''].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}
+                {['Bill No', 'Period', 'Equipment', 'Work Order', 'Project', 'Actual', 'Min', 'Billable', 'Rate/Day', 'Total', 'Paid', 'Balance', 'Status', 'Payment', ''].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -314,7 +314,7 @@ export default function EquipmentBillingView() {
                   <TableCell>{b.actual_hours}</TableCell>
                   <TableCell>{b.min_hours}</TableCell>
                   <TableCell className="font-bold">{b.billable_hours}</TableCell>
-                  <TableCell>{inr(b.rate_per_hour)}</TableCell>
+                  <TableCell>{inr(b.rate_per_hour * 8)}</TableCell>
                   <TableCell className="font-bold text-emerald-700">{inr(b.total_amount)}</TableCell>
                   <TableCell>{paymentsLoaded ? money(paidOn(b.id)) : '-'}</TableCell>
                   <TableCell className="font-semibold text-rose-700">{paymentsLoaded ? money(Math.max(0, b.total_amount - paidOn(b.id))) : '-'}</TableCell>
