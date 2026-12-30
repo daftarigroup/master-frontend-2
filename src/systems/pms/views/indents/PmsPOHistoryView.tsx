@@ -1,5 +1,10 @@
 // @ts-nocheck
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { PDFViewer, pdf } from '@react-pdf/renderer';
+import { format } from 'date-fns';
+import { toast } from 'sonner';
+import POPdf, { type POPdfProps } from '@/components/element/POPdf';
+import { PO_COMPANY } from '../../utils/poCompany';
 import { pmsApi } from '../../services/pmsApi';
 import {
   FileText,
@@ -8,7 +13,6 @@ import {
   Building2,
   RefreshCw,
   Eye,
-  Receipt,
   Printer,
   CheckCircle2,
   FileCheck2,
@@ -35,6 +39,49 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn, formatDate } from '@/lib/utils';
+
+const pdfDate = (d: any) => (d ? format(new Date(d), 'dd/MM/yyyy') : '-');
+
+// Saved PO -> the props the create page passes to POPdf
+function toPdfProps(po: any): POPdfProps {
+  return {
+    ...PO_COMPANY,
+    poNumber: po.po_number,
+    poDate: pdfDate(po.po_date),
+    deliveryDate: pdfDate(po.delivery_date),
+    supplierName: po.vendor_name || '',
+    supplierAddress: po.vendor_address || '',
+    supplierGstin: po.vendor_gstin || '',
+    supplierContactPerson: '',
+    supplierPhone: '',
+    supplierEmail: po.vendor_email || '',
+    projectName: po.project_name || '',
+    deliveryAddress: po.destination_address || 'Site Office',
+    deliveryContactPerson: po.site_engineer_name || '',
+    deliveryPhone: po.site_engineer_phone || '',
+    deliveryEmail: po.site_engineer_email || '',
+    siteEngineerName: po.site_engineer_name || '',
+    siteEngineerEmail: po.site_engineer_email || '',
+    siteEngineerPhoneNo: po.site_engineer_phone || '',
+    items: (po.line_items || []).map((it: any, i: number) => ({
+      internalCode: it.indent_number || `ITEM-${i + 1}`,
+      quotationNo: it.quotation_number || '',
+      product: it.product_name,
+      paymentTerm: it.payment_terms || '',
+      qty: Number(it.quantity) || 0,
+      unit: it.uom || 'Nos',
+      rate: Number(it.rate) || 0,
+      gst: Number(it.gst_percent) || 0,
+      discount: Number(it.discount_percent) || 0,
+      amount: Number(it.amount) || 0,
+    })),
+    freightCharges: Number(po.freight_charges) || 0,
+    totalAmount: Number(po.grand_total) || 0,
+    subtotal: Number(po.sub_total) || 0,
+    totalGst: Number(po.gst_amount) || 0,
+    terms: (Array.isArray(po.terms) ? po.terms : []).map((t: any, i: number) => ({ num: String(i + 1), text: typeof t === 'string' ? t : t?.text || '' })),
+  };
+}
 
 export default function PmsPOHistoryView() {
   const [dataList, setDataList] = useState<any[]>([]);
@@ -111,6 +158,27 @@ export default function PmsPOHistoryView() {
 
   const handleCloseModal = () => {
     setSelectedPO(null);
+  };
+
+  const pdfProps = useMemo(() => (selectedPO ? toPdfProps(selectedPO) : null), [selectedPO]);
+
+  // Prints the PDF itself; window.print() would print the app screen around it
+  const handlePrint = async () => {
+    try {
+      const url = URL.createObjectURL(await pdf(<POPdf {...pdfProps} />).toBlob());
+      document.getElementById('po-print-frame')?.remove();
+      const frame = document.createElement('iframe');
+      frame.id = 'po-print-frame';
+      frame.style.cssText = 'position:fixed;width:0;height:0;border:0;';
+      frame.onload = () => {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      };
+      frame.src = url;
+      document.body.appendChild(frame);
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not print');
+    }
   };
 
   const filteredData = dataList.filter((row) => {
@@ -268,190 +336,30 @@ export default function PmsPOHistoryView() {
         </CardContent>
       </Card>
 
-      {/* PO DETAIL VIEW DIALOG */}
+      {/* PO / WO DOCUMENT: the same letterhead PDF as the preview on the create page */}
       <Dialog open={!!selectedPO} onOpenChange={(open) => !open && handleCloseModal()}>
-        <DialogContent className="w-full sm:max-w-4xl grid-cols-[minmax(0,1fr)] bg-white rounded-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
-          <DialogHeader className="border-b border-slate-100 pb-4">
-            <div className="flex flex-wrap justify-between items-center gap-2 pr-8">
-              <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <Receipt className="w-5 h-5 text-indigo-600" />
-                Purchase Order Details — {selectedPO?.po_number || selectedPO?.poNo}
-              </DialogTitle>
-              <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs">
-                {selectedPO?.status || 'Issued'}
-              </Badge>
-            </div>
-            <DialogDescription className="text-xs text-slate-500">
-              Contract overview, dispatch conditions, line items, and sanctioned payment terms
-            </DialogDescription>
+        <DialogContent className="max-w-5xl w-[95vw] sm:max-w-5xl h-[95vh] p-0 gap-0 overflow-hidden bg-white flex flex-col">
+          <DialogHeader className="px-4 py-3 border-b border-slate-200">
+            <DialogTitle className="text-base font-semibold text-slate-800">
+              {selectedPO?.doc_type === 'WO' ? 'Work Order' : 'Purchase Order'} — {selectedPO?.po_number}
+            </DialogTitle>
+            <DialogDescription className="sr-only">Document preview</DialogDescription>
           </DialogHeader>
-
-          {selectedPO && (
-            <div className="space-y-5 pt-2 text-xs">
-              {/* Header Grid */}
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div>
-                  <span className="text-slate-500 font-medium block">PO Number:</span>
-                  <span className="font-bold text-slate-900 text-sm mt-0.5">{selectedPO.po_number || selectedPO.poNo}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 font-medium block">PO Date:</span>
-                  <span className="font-semibold text-slate-800 mt-0.5">{formatDate(selectedPO.po_date || selectedPO.timestamp)}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 font-medium block">Associated Indent:</span>
-                  <span className="font-semibold text-indigo-700 mt-0.5">{selectedPO.indent_number || selectedPO.indentNo || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 font-medium block">Site Engineer:</span>
-                  <span className="font-semibold text-slate-800 mt-0.5">{selectedPO.site_engineer_name || '-'}</span>
-                </div>
-              </div>
-
-              {/* Vendor & Delivery Card */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-4 border border-slate-200 rounded-xl space-y-2">
-                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">Vendor Details</span>
-                  <p className="font-bold text-slate-900 text-sm">{selectedPO.vendor_name || selectedPO.partyName || '-'}</p>
-                </div>
-
-                <div className="p-4 border border-slate-200 rounded-xl space-y-2">
-                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">Project & Consignment</span>
-                  <p className="font-bold text-slate-900 text-sm">{selectedPO.project_name || selectedPO.projectName || '-'}</p>
-                  <p className="text-slate-600">
-                    <span className="font-medium text-slate-500">Delivery Address:</span> {selectedPO.delivery_address || 'As per project agreement'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Payment terms arrive as "Milestone: a; b || Conditions: c; d": one list per section */}
-              <div className="p-4 border border-slate-200 rounded-xl space-y-3">
-                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">Payment Terms</span>
-                {String(selectedPO.payment_terms || '30 Days Net').split('||').map((section: string, i: number) => {
-                  const [, heading, body] = section.trim().match(/^(Milestone|Conditions):\s*([\s\S]*)$/) || [null, null, section.trim()];
-                  const points = body.split(';').map((t: string) => t.trim()).filter(Boolean);
-                  return (
-                    <div key={i} className="space-y-1">
-                      {heading && <span className="font-semibold text-slate-700 block">{heading}</span>}
-                      <ul className={cn('text-slate-600 space-y-1 leading-relaxed', points.length > 1 && 'list-disc pl-4')}>
-                        {points.map((point: string, k: number) => (
-                          <li key={k}>{point}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Line Items Table */}
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <Table>
-                  <TableHeader className="bg-slate-100">
-                    <TableRow>
-                      <TableHead className="text-xs font-bold text-slate-700">Product</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700 text-right">Qty</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700">UOM</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700 text-right">Rate (₹)</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700 text-right">GST %</TableHead>
-                      <TableHead className="text-xs font-bold text-slate-700 text-right">Total (₹)</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {Array.isArray(selectedPO.line_items) && selectedPO.line_items.length > 0 ? (
-                      selectedPO.line_items.map((it: any, i: number) => {
-                        const base = (Number(it.quantity) || 0) * (Number(it.rate) || 0);
-                        const gst = (base * (Number(it.gst_percent) || 0)) / 100;
-                        return (
-                          <TableRow key={i}>
-                            <TableCell className="font-semibold text-slate-900 whitespace-normal min-w-[220px]">{it.product_name}</TableCell>
-                            <TableCell className="text-right font-bold">{it.quantity}</TableCell>
-                            <TableCell>{it.uom}</TableCell>
-                            <TableCell className="text-right">₹{Number(it.rate).toLocaleString('en-IN')}</TableCell>
-                            <TableCell className="text-right">{it.gst_percent}%</TableCell>
-                            <TableCell className="text-right font-bold text-emerald-700">
-                              ₹{(base + gst).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })
-                    ) : (
-                      <TableRow>
-                        <TableCell className="font-semibold text-slate-900">{selectedPO.product_name || selectedPO.product || '-'}</TableCell>
-                        <TableCell className="text-right font-bold">{selectedPO.quantity || 1}</TableCell>
-                        <TableCell>{selectedPO.uom || selectedPO.unit || 'Nos'}</TableCell>
-                        <TableCell className="text-right">₹{Number(selectedPO.rate || 0).toLocaleString('en-IN')}</TableCell>
-                        <TableCell className="text-right">{selectedPO.gst_percent || selectedPO.gstPercent || 0}%</TableCell>
-                        <TableCell className="text-right font-bold text-emerald-700">
-                          ₹{Number(selectedPO.grand_total || selectedPO.totalPoAmount || selectedPO.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-
-              {/* Financial Calculation Totals */}
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 flex justify-end">
-                <div className="w-72 space-y-1.5">
-                  <div className="flex justify-between text-slate-600">
-                    <span>Sub Total:</span>
-                    <span className="font-semibold text-slate-800">
-                      ₹{Number(selectedPO.sub_total || selectedPO.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                  {Number(selectedPO.freight_charges) > 0 && (
-                    <div className="flex justify-between text-slate-600">
-                      <span>Freight Charges:</span>
-                      <span className="font-semibold text-slate-800">
-                        ₹{Number(selectedPO.freight_charges).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex justify-between text-slate-600">
-                    <span>GST:</span>
-                    <span className="font-semibold text-slate-800">
-                      ₹{Number(selectedPO.gst_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                  <div className="flex justify-between border-t border-slate-300 pt-1.5 font-bold text-sm text-indigo-900">
-                    <span>Grand Total:</span>
-                    <span>
-                      ₹{Number(selectedPO.grand_total || selectedPO.totalPoAmount || selectedPO.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Terms & Conditions */}
-              {selectedPO.terms_conditions && (
-                <div className="space-y-1">
-                  <span className="text-slate-500 font-semibold block">Terms & Conditions:</span>
-                  <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-slate-700 whitespace-pre-line text-[11px]">
-                    {selectedPO.terms_conditions}
-                  </div>
-                </div>
-              )}
-
-              {/* Remarks */}
-              {selectedPO.remarks && (
-                <div className="space-y-1">
-                  <span className="text-slate-500 font-semibold block">Remarks:</span>
-                  <p className="text-slate-700 italic bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                    {selectedPO.remarks}
-                  </p>
-                </div>
-              )}
-
-              <DialogFooter className="pt-3 border-t border-slate-100 flex justify-between">
-                <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5">
-                  <Printer className="w-3.5 h-3.5" /> Print
-                </Button>
-                <Button size="sm" onClick={handleCloseModal}>
-                  Close
-                </Button>
-              </DialogFooter>
-            </div>
-          )}
+          <div className="flex-1 min-h-0">
+            {pdfProps && (
+              <PDFViewer width="100%" height="100%" showToolbar={true} style={{ border: 'none' }}>
+                <POPdf {...pdfProps} />
+              </PDFViewer>
+            )}
+          </div>
+          <DialogFooter className="px-4 py-3 border-t border-slate-200">
+            <Button variant="outline" size="sm" onClick={handlePrint} className="gap-1.5">
+              <Printer className="w-3.5 h-3.5" /> Print
+            </Button>
+            <Button size="sm" onClick={handleCloseModal}>
+              Close
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

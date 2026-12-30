@@ -21,7 +21,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { cn, formatDate, calculatePoTotals } from '@/lib/utils';
 import POPdf, { type POPdfProps } from '@/components/element/POPdf';
 import { PDFViewer, pdf } from '@react-pdf/renderer';
-import { emailApi } from '@/lib/apiClient';
+import { apiClient, emailApi } from '@/lib/apiClient';
+import { PO_COMPANY } from '../../utils/poCompany';
 import { fetchContractVendors } from '../../utils/contractVendors';
 import { upsertExternalPurchaseOrder, saveProductsForPONumber } from '../../utils/storageManager';
 import { getActiveProject } from '../../utils/activeProject';
@@ -149,6 +150,13 @@ const DEFAULT_TERMS = [
   "Third Party Liability 4: All the safety measures require at site should be taken by the Sub-contractor, the responsibility of any type of mistake during execution will be on sub-contractor.",
 ];
 
+// Equipment hire Work Order
+const DEFAULT_WO_TERMS = [
+  'The machine will run for 240 hours or 1 month whichever is earlier and extra charges will be applicable for the hours run more than the mentioned hours.',
+  'Fuel in our scope.',
+  'Lodging and food to the Operators / Driver and helper in our scope.',
+];
+
 // Fallback suppliers for demonstration when DB indents are empty
 const FALLBACK_SUPPLIERS = [
   {
@@ -254,7 +262,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
   const [lineItems, setLineItems] = useState<any[]>([]);
 
   // Terms
-  const [terms, setTerms] = useState<string[]>([...DEFAULT_TERMS]);
+  const [terms, setTerms] = useState<string[]>([...(variant === 'wo' ? DEFAULT_WO_TERMS : DEFAULT_TERMS)]);
   const [showAddTerm, setShowAddTerm] = useState(false);
   const [newTermHeading, setNewTermHeading] = useState('');
   const [newTermCondition, setNewTermCondition] = useState('');
@@ -382,6 +390,23 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
       setTerms(po.terms.map((t: any) => (typeof t === 'string' ? t : t.text || `${t.title}: ${t.name}`)));
     }
   };
+
+  // Supplier details linked from the Contractor master by name; only fills what the indent / saved PO left blank
+  const [contractorMaster, setContractorMaster] = useState<any[]>([]);
+  useEffect(() => {
+    apiClient.get('/store/entity/contractor_details', { params: { order: 'contractor_name.asc', limit: 'all' } })
+      .then((res: any) => setContractorMaster(Array.isArray(res) ? res : res?.data || []))
+      .catch(() => setContractorMaster([]));
+  }, []);
+  useEffect(() => {
+    const key = supplierName.trim().toLowerCase();
+    if (!key) return;
+    const matches = contractorMaster.filter((c: any) => String(c.contractor_name || '').trim().toLowerCase() === key);
+    const pick = (field: string) => matches.find((c: any) => c[field])?.[field] || '';
+    setSupplierGstin((prev) => prev || pick('contractor_gstin'));
+    setSupplierAddress((prev) => prev || pick('contractor_address'));
+    setSupplierEmail((prev) => prev || pick('contractor_email'));
+  }, [supplierName, selectedIndent, contractorMaster]);
 
   // ── Available Suppliers ──────────────────────────────────────────────────────
 
@@ -654,7 +679,7 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
     setDescription('');
     setFreightCharges('');
     setLineItems([]);
-    setTerms([...DEFAULT_TERMS]);
+    setTerms([...(isWO ? DEFAULT_WO_TERMS : DEFAULT_TERMS)]);
     setSelectedIndent(null);
     setSelectedPoToRevise('');
     toast.info('Form reset');
@@ -706,15 +731,8 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
       totalAmount: grandTotal,
       subtotal: subTotal,
       totalGst: gstAmount,
-      companyName: 'POOJA CONSTRUCTION',
-      companyAddress: 'Office No. 402, Trade Centre, Pune – 411001',
-      companyPhone: '+91 20 2567 8900',
-      companyEmail: 'info@poojaconstruction.com',
-      companyGstin: '27AABCP1234F1Z5',
-      companyPan: 'AABCP1234F',
-      companyContactPerson: 'Procurement Head',
+      ...PO_COMPANY,
       terms: terms.map((t, idx) => ({ num: String(idx + 1), text: t })),
-      logo: '/logo.png',
     };
 
     setPreviewData(pdfProps);
@@ -877,14 +895,14 @@ export default function PmsCreatePOView({ prefill, onCreated, variant = 'po', ed
         {/* Company Header Box */}
         <div className="flex flex-col items-center justify-center gap-1 bg-[#eff6ff] p-3 sm:p-4 rounded-md text-center border border-blue-100/80 w-full">
           <h1 className="text-xl sm:text-2xl font-bold uppercase tracking-tight text-slate-900">
-            POOJA CONSTRUCTION
+            {PO_COMPANY.companyName}
           </h1>
           <div className="space-y-0.5">
             <p className="text-xs sm:text-sm text-slate-500 leading-normal">
-              Address: Office No. 402, Trade Centre, Pune – 411001
+              Address: {PO_COMPANY.companyAddress}
             </p>
             <p className="text-xs sm:text-sm text-slate-500 font-medium">
-              Phone No: +91 20 2567 8900
+              Phone No: {PO_COMPANY.companyPhone}
             </p>
           </div>
         </div>

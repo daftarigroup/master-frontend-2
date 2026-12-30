@@ -60,19 +60,8 @@ function buildAlignmentChainageDiffMap(entries) {
       return (parseFloat(a.execution?.chainage) || 0) - (parseFloat(b.execution?.chainage) || 0);
     });
 
-    groupEntries.forEach((item, i) => {
-      const cur = parseFloat(item.execution?.chainage ?? item.chainage);
-      if (Number.isNaN(cur) || cur === 0) {
-        map.set(item.id, 0);
-        return;
-      }
-      if (i === 0) {
-        map.set(item.id, cur);
-        return;
-      }
-      const prev = parseFloat(groupEntries[i - 1].execution?.chainage ?? groupEntries[i - 1].chainage);
-      map.set(item.id, Number.isNaN(prev) ? cur : Math.max(0, cur - prev));
-    });
+    const diffs = buildChainageDiffMap(groupEntries, e => e.execution?.chainage ?? e.chainage, e => e.id);
+    diffs.forEach((diff, id) => map.set(id, Math.max(0, diff)));
   });
 
   return map;

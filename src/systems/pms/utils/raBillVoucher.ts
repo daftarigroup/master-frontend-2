@@ -1,9 +1,10 @@
 import { getRMBills } from '@/systems/pms/utils/storageManager';
+import { openSubContractorBill } from '@/systems/pms/views/billing/openSubContractorBill';
 
 /**
  * RA Bill voucher in the Water Resources Dept. format
  * (Front Cover -> Account II measurement abstract -> III Memorandum of Payments).
- * Shared by Department Billing and Sub Contractor Billing.
+ * Used by Department Billing. Sub Contractor bills are printed in the Purchase Order format instead.
  */
 
 const esc = (v: any) =>
@@ -75,6 +76,50 @@ export function openRaBillVoucher(input: RaVoucherInput): boolean {
   const w = window.open('', '_blank');
   if (!w) return false;
 
+  if (isSubContractor) {
+    openSubContractorBill(w, {
+      title: 'SUB CONTRACTOR BILL',
+      billNo,
+      billDate: fmtDate(billDate),
+      refType: 'Purchase Order',
+      refNo: poNo,
+      partyHeading: "Sub Contractor's Details",
+      partyName: party,
+      party: [['P.O. No.', poNo]],
+      boxes: [
+        ['Project Name', workName],
+        ['Minor', bill.minorName || ''],
+        ['Serial No. of Bill', billNo],
+        ['Last Bill', lastBill ? `${lastBill.billNo || lastBill.rmNo} / ${fmtDate(lastBill.billDate)}` : 'Nil (First Bill)'],
+      ],
+      table: {
+        heading: 'Work Done As Per Purchase Order:',
+        columns: [
+          { label: 'S/N', width: '5%' },
+          { label: 'Item Description', width: '30%', align: 'left' },
+          { label: 'Unit', width: '7%' },
+          { label: 'Prev. Qty', width: '9%', align: 'right' },
+          { label: 'This Bill Qty', width: '9%', align: 'right' },
+          { label: 'Upto Date Qty', width: '10%', align: 'right' },
+          { label: 'Rate (Rs.)', width: '10%', align: 'right' },
+          { label: 'Upto Date Amt', width: '10%', align: 'right' },
+          { label: 'This Bill Amt', width: '10%', align: 'right' },
+        ],
+        rows: rows.map((r, i) => [
+          String(i + 1), String(r.e.description ?? ''), String(r.e.unit ?? ''),
+          qty(r.prev), qty(r.since), qty(r.upto), inr(r.rate), inr(r.amtUpto, 0), inr(r.amtNow, 0),
+        ]),
+        foot: ['', 'TOTAL', '', '', '', '', '', inr(totalUpto, 0), inr(totalNow, 0)],
+      },
+      totals: [
+        ['Total work done upto date', inr(balance)],
+        ['Less: previous bills', inr(prevPaid)],
+      ],
+      payable: ['Payable now', payNow],
+    });
+    return true;
+  }
+
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <title>Running Account Bill - ${esc(billNo)}</title>
 <style>
@@ -106,7 +151,7 @@ export function openRaBillVoucher(input: RaVoucherInput): boolean {
 
 <!-- ============ FRONT COVER ============ -->
 <div class="page"><div class="cover">
-  <div class="top"><span>B &amp; C</span><span>${isSubContractor ? 'Sub Contractor' : 'Department'}</span><span>I. &amp; P.D.</span></div>
+  <div class="top"><span>B &amp; C</span><span>Department</span><span>I. &amp; P.D.</span></div>
   <div class="line"><span class="k">Division -</span><span class="v">Water Resources Department</span></div>
   <div class="line"><span class="k">Sub - Division -</span><span class="v">${esc(bill.projectName || '')}</span></div>
   <h1>RUNNING ACCOUNT BILL</h1>
@@ -123,7 +168,7 @@ export function openRaBillVoucher(input: RaVoucherInput): boolean {
     <div style="overflow:hidden">
       <div class="line"><span class="k" style="width:200px">Name of work -</span><span class="v">${esc(workName)}</span></div>
       <div class="line"><span class="k" style="width:200px">Purpose of Supply -</span><span class="v"></span></div>
-      <div class="line"><span class="k" style="width:200px">${isSubContractor ? 'PO / Agreement No.' : 'Agreement No.'} -</span><span class="v">${esc(poNo)}</span></div>
+      <div class="line"><span class="k" style="width:200px">Agreement No. -</span><span class="v">${esc(poNo)}</span></div>
       <div class="line"><span class="k" style="width:200px">Contractor's Ledger Folio No. -</span><span class="v"></span></div>
       <div class="line"><span class="k" style="width:200px">Serial No. of this bill -</span><span class="v">${esc(billNo)}</span></div>
       <div class="line"><span class="k" style="width:200px">No. and date of last bill for this work -</span><span class="v">${lastBill ? esc(`${lastBill.billNo || lastBill.rmNo} / ${fmtDate(lastBill.billDate)}`) : 'Nil (First Bill)'}</span></div>
@@ -152,7 +197,7 @@ export function openRaBillVoucher(input: RaVoucherInput): boolean {
       <tr class="c">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<th style="font-weight:normal">${n}</th>`).join('')}</tr>
     </thead>
     <tbody>
-      <tr class="sub"><td colspan="10">${isSubContractor ? 'WORK DONE AS PER PURCHASE ORDER' : 'WORK DONE AS PER SCHEDULE - B'}</td></tr>
+      <tr class="sub"><td colspan="10">WORK DONE AS PER SCHEDULE - B</td></tr>
       ${rows.map((r, i) => `<tr>
         <td class="n">${qty(r.prev)}</td><td class="n">${qty(r.since)}</td><td class="n">${qty(r.upto)}</td>
         <td class="c">${i + 1}</td><td>${esc(r.e.description)}</td>

@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Helper utilities for Petty Cash System
+import { getDesignByProject } from './storageManager';
 
 // Generate unique serial numbers (SN-001, SN-002, etc.)
 export const generateSerialNumber = () => {
@@ -190,11 +191,26 @@ export const getTodaysCredits = (credits) => {
     .reduce((sum, c) => sum + parseFloat(c.amount || 0), 0);
 };
 
+// Chainage of the design-sheet row just above the row an Execution / Actual entry was made against. Undefined when the
+// item is not such an entry, its design row can't be found, or it is the first row of its alignment.
+const upperDesignChainage = (item) => {
+  if (!item?.projectNo || !item.design) return undefined;
+  const rows = getDesignByProject(item.projectNo);
+  const name = (r) => String(r?.alignment ?? '').trim().toUpperCase();
+  const i = rows.findIndex(r => name(r) === name(item.design) && parseFloat(r.chainage) === parseFloat(item.design.chainage));
+  if (i <= 0 || name(rows[i - 1]) !== name(rows[i])) return undefined;
+  const chainage = parseFloat(rows[i - 1].chainage);
+  return Number.isNaN(chainage) ? undefined : chainage;
+};
+
 // Builds a Map from a list item's key to a "distance from the upper row" value, based on that
 // item's own Chainage: this item's Chainage minus the previous item's Chainage (by the given
 // order). If this item's own Chainage is missing or 0, the subtraction is skipped and 0 is
 // stored instead - the following item then continues normally, subtracting from its own raw
 // Chainage as usual.
+// When the upper row has no entry (the previous item is not the serial just before this one), the
+// design sheet's upper row is subtracted instead - otherwise the whole Chainage (or the length of
+// all the skipped rows) would be counted as this row's length.
 export const buildChainageDiffMap = (sortedList, chainageOf, keyOf) => {
   const map = new Map();
   sortedList.forEach((item, i) => {
@@ -203,11 +219,13 @@ export const buildChainageDiffMap = (sortedList, chainageOf, keyOf) => {
       map.set(keyOf(item), 0);
       return;
     }
-    if (i === 0) {
-      map.set(keyOf(item), cur);
-      return;
+    const upper = sortedList[i - 1];
+    const adjacent = upper && !(Number(item.serialNo) - Number(upper.serialNo) > 1);
+    let prev = adjacent ? parseFloat(chainageOf(upper)) : NaN;
+    // no entry on the upper row (skipped serial, or a row with this stage still empty)
+    if (Number.isNaN(prev)) {
+      prev = upperDesignChainage(item) ?? parseFloat(adjacent ? upper.design?.chainage : upper && chainageOf(upper));
     }
-    const prev = parseFloat(chainageOf(sortedList[i - 1]));
     map.set(keyOf(item), Number.isNaN(prev) ? cur : cur - prev);
   });
   return map;

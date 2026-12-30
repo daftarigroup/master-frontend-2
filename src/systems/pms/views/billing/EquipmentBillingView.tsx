@@ -1,12 +1,14 @@
 // @ts-nocheck
-// Hired equipment billing: pay max(actual runtime hours, minimum monthly hours) x rate per hour, per calendar month.
-// Actual hours come from the machine's APPROVED work logs (Assets > Work Logs) in that month. Logs that are pending,
+// Hired equipment billing: pay max(actual runtime hours, minimum monthly hours) x rate per hour, for a From–To date range
+// (the monthly minimum is prorated by days).
+// Actual hours come from the machine's APPROVED work logs (Assets > Work Logs) in those dates. Logs that are pending,
 // rejected or still open are left out and reported as warnings rather than quietly dropped.
 import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { RefreshCw, Calculator, FileText, Trash2, AlertTriangle, Eye } from 'lucide-react';
 import { pmsApi } from '../../services/pmsApi';
 import EquipmentBillDocument from './EquipmentBillDocument';
+import { billDays } from './billDays';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,8 +18,13 @@ import { cn } from '@/lib/utils';
 
 const inr = (v: any) => `₹${Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const unwrap = (res: any) => (Array.isArray(res) ? res : res?.data ?? []);
-const monthName = (y: number, m: number) => new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
-const thisMonth = () => new Date().toISOString().slice(0, 7);
+const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+// first and last day of the current month, in local time
+const thisMonth = () => {
+  const now = new Date();
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0)) };
+};
 import { BillPaymentDialog, useBillPayments, money } from './BillPaymentDialog';
 
 export default function EquipmentBillingView() {
@@ -27,7 +34,8 @@ export default function EquipmentBillingView() {
   const [loading, setLoading] = useState(false);
 
   const [sel, setSel] = useState<any | null>(null);
-  const [month, setMonth] = useState(thisMonth());
+  const [fromDate, setFromDate] = useState(() => thisMonth().from);
+  const [toDate, setToDate] = useState(() => thisMonth().to);
   const [minHours, setMinHours] = useState('');
   const [rate, setRate] = useState('');
   const [gst, setGst] = useState('18');
@@ -61,10 +69,7 @@ export default function EquipmentBillingView() {
     setRemarks('');
   };
 
-  const params = () => {
-    const [y, m] = month.split('-').map(Number);
-    return { machine_id: sel.machine_id, year: y, month: m, min_hours: minHours, rate_per_hour: rate, gst_percent: gst };
-  };
+  const params = () => ({ machine_id: sel.machine_id, from_date: fromDate, to_date: toDate, min_hours: minHours, rate_per_hour: rate, gst_percent: gst });
 
   const calculate = async () => {
     if (!sel) return;
@@ -81,6 +86,8 @@ export default function EquipmentBillingView() {
       setBusy(false);
     }
   };
+
+  const sheet = preview ? billDays(preview.from_date, preview.to_date, preview.logs) : null;
 
   const generate = async () => {
     setBusy(true);
@@ -117,7 +124,7 @@ export default function EquipmentBillingView() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-lg font-bold text-slate-900">Equipment Billing</h1>
-          <p className="text-xs text-slate-500">Hired equipment is paid for the higher of actual runtime hours (approved work logs) and the minimum monthly hours.</p>
+          <p className="text-xs text-slate-500">Hired equipment is paid for the higher of actual runtime hours (approved work logs) and the minimum hours for the selected dates.</p>
         </div>
         <Button variant="outline" size="sm" onClick={load} disabled={loading} className="h-9 text-xs gap-1.5">
           <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} /> Refresh
@@ -180,8 +187,9 @@ export default function EquipmentBillingView() {
                 <DialogTitle className="text-sm">Generate bill: {sel.machine_name} ({sel.po_number})</DialogTitle>
                 <DialogDescription className="text-xs">{sel.vendor_name} · {sel.project_name}</DialogDescription>
               </DialogHeader>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                <div className="space-y-1"><Label className="text-xs">Month</Label><Input type="month" value={month} onChange={(e) => { setMonth(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div className="space-y-1"><Label className="text-xs">From date</Label><Input type="date" value={fromDate} max={toDate} onChange={(e) => { setFromDate(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
+                <div className="space-y-1"><Label className="text-xs">To date</Label><Input type="date" value={toDate} min={fromDate} onChange={(e) => { setToDate(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
                 <div className="space-y-1"><Label className="text-xs">Min hours / month</Label><Input type="number" min="1" step="any" value={minHours} onChange={(e) => { setMinHours(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
                 <div className="space-y-1"><Label className="text-xs">Rate per hour (₹)</Label><Input type="number" min="0" step="any" value={rate} onChange={(e) => { setRate(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
                 <div className="space-y-1"><Label className="text-xs">GST %</Label><Input type="number" min="0" step="any" value={gst} onChange={(e) => { setGst(e.target.value); setPreview(null); }} className="h-9 text-xs" /></div>
@@ -218,7 +226,7 @@ export default function EquipmentBillingView() {
                     <Stat
                       label="Minimum hours"
                       value={preview.min_hours}
-                      sub={preview.prorated_min_hours ? `On hire ${preview.hire_days_in_month}/${preview.days_in_month} days — prorated: ${preview.prorated_min_hours}` : undefined}
+                      sub={`${preview.days} day${preview.days === 1 ? '' : 's'} at ${preview.monthly_min_hours} hrs / month`}
                     />
                     <Stat label="Billable hours" value={preview.billable_hours} sub={preview.shortfall_hours > 0 ? `Short by ${preview.shortfall_hours} hrs: billed at minimum` : preview.extra_hours > 0 ? `${preview.extra_hours} hrs above minimum` : 'Exactly minimum'} accent />
                     <Stat label="Total (incl. GST)" value={inr(preview.total_amount)} sub={`${inr(preview.base_amount)} + GST ${inr(preview.gst_amount)}`} accent />
@@ -228,10 +236,18 @@ export default function EquipmentBillingView() {
                     <Table>
                       <TableHeader><TableRow>{['Date', 'Log No', 'Shift', 'Meter From → To', 'Runtime Hours', 'Operator', 'Remarks'].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}</TableRow></TableHeader>
                       <TableBody>
-                        {preview.logs.length === 0 ? (
-                          <TableRow><TableCell colSpan={7} className="h-16 text-center text-xs text-slate-500">No approved work logs in {monthName(preview.year, preview.month)}. The minimum hours will be billed.</TableCell></TableRow>
-                        ) : preview.logs.map((l) => (
-                          <TableRow key={l.id} className={cn('text-xs', l.flagged && 'bg-amber-50')}>
+                        {sheet.rows.map(({ key, date, log: l }) => !l ? (
+                          <TableRow key={key} className="text-xs bg-slate-50 text-slate-400">
+                            <TableCell>{new Date(date).toLocaleDateString('en-IN')}</TableCell>
+                            <TableCell>-</TableCell>
+                            <TableCell>-</TableCell>
+                            <TableCell>-</TableCell>
+                            <TableCell>0</TableCell>
+                            <TableCell>-</TableCell>
+                            <TableCell>Not run (no approved log)</TableCell>
+                          </TableRow>
+                        ) : (
+                          <TableRow key={key} className={cn('text-xs', l.flagged && 'bg-amber-50')}>
                             <TableCell>{new Date(l.date).toLocaleDateString('en-IN')}</TableCell>
                             <TableCell className="text-slate-500">{l.log_number || '-'}</TableCell>
                             <TableCell>{l.shift || '-'}</TableCell>
@@ -241,12 +257,19 @@ export default function EquipmentBillingView() {
                             <TableCell>{l.flagged ? `⚠ ${(l.flagReasons || []).join(', ') || 'flagged'}` : l.remarks || '-'}</TableCell>
                           </TableRow>
                         ))}
+                        <TableRow className="text-xs font-bold bg-amber-50 border-t-2 border-amber-300">
+                          <TableCell>TOTAL</TableCell>
+                          <TableCell colSpan={2}>{sheet.total.days} days</TableCell>
+                          <TableCell>{sheet.total.meterFrom === null ? '-' : `${sheet.total.meterFrom} → ${sheet.total.meterTo}`}</TableCell>
+                          <TableCell>{sheet.total.hours}</TableCell>
+                          <TableCell colSpan={2}>Run: {sheet.total.ranDays} days · Not run: {sheet.total.idleDays} days</TableCell>
+                        </TableRow>
                       </TableBody>
                     </Table>
                   </div>
 
                   {preview.already_billed ? (
-                    <p className="text-xs font-semibold text-red-600">Already billed for this month ({preview.already_billed}).</p>
+                    <p className="text-xs font-semibold text-red-600">Some of these dates are already billed ({preview.already_billed}).</p>
                   ) : (
                     <div className="flex items-end gap-3">
                       <div className="flex-1 space-y-1"><Label className="text-xs">Remarks</Label><Input value={remarks} onChange={(e) => setRemarks(e.target.value)} className="h-9 text-xs" /></div>
@@ -267,7 +290,7 @@ export default function EquipmentBillingView() {
           <Table>
             <TableHeader>
               <TableRow>
-                {['Bill No', 'Month', 'Equipment', 'Work Order', 'Project', 'Actual', 'Min', 'Billable', 'Rate/Hr', 'Total', 'Paid', 'Balance', 'Status', 'Payment', ''].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}
+                {['Bill No', 'Period', 'Equipment', 'Work Order', 'Project', 'Actual', 'Min', 'Billable', 'Rate/Hr', 'Total', 'Paid', 'Balance', 'Status', 'Payment', ''].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -284,7 +307,7 @@ export default function EquipmentBillingView() {
                       {b.bill_no}
                     </button>
                   </TableCell>
-                  <TableCell>{monthName(b.period_year, b.period_month)}</TableCell>
+                  <TableCell className="whitespace-nowrap">{day(b.period_from)} – {day(b.period_to)}</TableCell>
                   <TableCell>{b.machine_name}{b.registration_no ? ` (${b.registration_no})` : ''}</TableCell>
                   <TableCell>{b.po_number}</TableCell>
                   <TableCell>{b.project_name}</TableCell>

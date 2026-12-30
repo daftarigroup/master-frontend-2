@@ -330,6 +330,9 @@ const styles = StyleSheet.create({
     },
 });
 
+// shared with the billing PDFs, which use the same layout
+export const poStyles = styles;
+
 interface Item {
     internalCode: string;
     quotationNo: string;
