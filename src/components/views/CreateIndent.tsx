@@ -227,17 +227,26 @@ export default () => {
     });
 
     useEffect(() => {
-        if (isProjectSelected && selectedProjectName) {
+        // The API sends ids as text ("7"), so convert instead of checking the type: skipping it
+        // left the previous project's id on the form. "All Projects" is not a project to save under.
+        const projectId = Number(selectedProject?.id);
+        if (isProjectSelected && selectedProjectName && projectId > 0) {
             form.setValue('firmName', selectedProjectName, { shouldValidate: true });
-            if (typeof selectedProject?.id === 'number') {
-                form.setValue('firmId', selectedProject.id);
-            }
+            form.setValue('firmId', projectId);
         } else {
             form.setValue('firmName', '');
             form.setValue('firmId', undefined);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isProjectSelected, selectedProjectName, selectedProject?.id, options?.firmObjects]);
+
+    // The id always follows the project name shown on the form; the stored id is only a fallback
+    // for a project that was just added and is not in the options yet.
+    const resolveFirmId = (firmName?: string, fallbackId?: number): number | undefined => {
+        const name = (firmName || '').trim().toLowerCase();
+        const match = options?.firmObjects?.find((f: { name: string; id: number }) => f.name.trim().toLowerCase() === name);
+        return Number(match?.id ?? fallbackId) || undefined;
+    };
 
     const watchedFirmName = form.watch('firmName');
     useEffect(() => {
@@ -391,7 +400,7 @@ export default () => {
             updateMasterSheet();
             // Automatically select the newly added project
             form.setValue('firmName', searchTermFirmName.trim());
-            if (inserted?.id) form.setValue('firmId', inserted.id);
+            form.setValue('firmId', Number(inserted?.id) || undefined);
             handleFirmNameSelect(searchTermFirmName.trim());
             setSearchTermFirmName('');
 
@@ -496,7 +505,7 @@ export default () => {
     const handleProductSelect = async (index: number, productName: string, groupHead: string, quantityToAdd: number = 1) => {
         try {
             const firmName = form.getValues('firmName');
-            const firmId = form.getValues('firmId') || options?.firmObjects?.find((f: { name: string; id: number }) => f.name === firmName)?.id;
+            const firmId = resolveFirmId(firmName, form.getValues('firmId'));
 
             if (!firmId) {
                 toast.error('Project ID is required for inventory');
@@ -666,7 +675,7 @@ export default () => {
 
     async function onSubmit(data: z.infer<typeof schema>) {
         try {
-            const firmId = data.firmId || options?.firmObjects?.find((f: { name: string; id: number }) => f.name === data.firmName)?.id;
+            const firmId = resolveFirmId(data.firmName, data.firmId);
             if (!firmId) {
                 toast.error('Project ID is required to create an indent');
                 return;
