@@ -5,7 +5,7 @@ import { projectGate } from '@/systems/pms/components/ProjectGate';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
-import { ArrowLeft, Building2, MapPin, Calendar, Tag, Search, RotateCcw, Hammer, Ruler, ListChecks, Check, GitCompare, Mountain, Layers, Workflow, FileUp, UploadCloud, Sliders, Package, CheckSquare, CalendarClock, Download, ExternalLink, X, FileText, Table, Loader2 } from 'lucide-react';
+import { ArrowLeft, Building2, MapPin, Calendar, Tag, Search, RotateCcw, Hammer, Ruler, ListChecks, Check, GitCompare, Mountain, Layers, Workflow, FileUp, UploadCloud, Sliders, Package, CheckSquare, CalendarClock, Download, ExternalLink, X, FileText, Table, Loader2, ChevronDown, ChevronRight } from 'lucide-react';
 import { getDesignByProject, getExecutions, getAllActuals, getMinors, getProjectOrMinor, getScheduleForMinor, saveScheduleForMinor, getDrawingUploadForProject, syncProjectsCache } from '@/systems/pms/utils/storageManager';
 import { getFileFromIndexedDB, getMemoryFile, saveFileToIndexedDB, setMemoryFile } from '@/systems/pms/utils/fileStorage';
 import { parsePdfTableFile } from '@/systems/pms/utils/pdfTableParser';
@@ -44,6 +44,9 @@ export default function ViewDesign() {
 
   const initialFilters = { searchQuery: '', alignment: '', pipeDia: '' };
   const [filters, setFilters] = useState({ ...initialFilters });
+  // Alignment grouping: chainage restarts from 0 on every alignment, so rows are shown per alignment
+  const [groupByAlignment, setGroupByAlignment] = useState(true);
+  const [toggledGroups, setToggledGroups] = useState({}); // alignment key -> open/closed, once clicked
 
   useEffect(() => {
     const decodedNo = decodeURIComponent(projectNo || '');
@@ -91,6 +94,7 @@ export default function ViewDesign() {
 
   const handleClearFilters = () => {
     setFilters({ ...initialFilters });
+    setToggledGroups({});
     toast.success('Filters cleared');
   };
 
@@ -121,7 +125,131 @@ export default function ViewDesign() {
     ...pipeDiaTotals.map(t => t.toFixed(3))
   ];
 
+  // One group per alignment (in the order they appear in the sheet) with its own length and progress.
+  // Lengths come from chainageDiffMap, so the groups always add up to the Total row.
+  const alignmentGroups = [];
+  const groupByKey = new Map();
+  filteredRows.forEach(row => {
+    const name = String(row.alignment ?? '').trim();
+    const groupKey = name.toUpperCase();
+    let group = groupByKey.get(groupKey);
+    if (!group) {
+      group = {
+        __group: true, key: groupKey, name: name || 'No Alignment', rows: [], length: 0,
+        execCount: 0, execLength: 0, actualCount: 0, actualLength: 0,
+        minChainage: null, maxChainage: null, diaTotals: {}
+      };
+      groupByKey.set(groupKey, group);
+      alignmentGroups.push(group);
+    }
+    const len = chainageDiffMap.get(row) ?? 0;
+    const key = rowKey(row);
+    const actualEntry = actualByKey.get(key);
+    const ch = parseFloat(row.chainage);
+    group.rows.push(row);
+    group.length += len;
+    group.diaTotals[String(row.pipeDia)] = (group.diaTotals[String(row.pipeDia)] || 0) + len;
+    if (executedKeys.has(key)) { group.execCount += 1; group.execLength += len; }
+    if (actualEntry && (!actualEntry.staged || stageCount(actualEntry) === 3)) { group.actualCount += 1; group.actualLength += len; }
+    if (!Number.isNaN(ch)) {
+      group.minChainage = group.minChainage === null ? ch : Math.min(group.minChainage, ch);
+      group.maxChainage = group.maxChainage === null ? ch : Math.max(group.maxChainage, ch);
+    }
+  });
+
+  // Groups start closed (summary first); a search, an alignment filter or a single group opens them
+  const openByDefault = Boolean(filters.searchQuery || filters.alignment) || alignmentGroups.length === 1;
+  const isGroupOpen = (group) => toggledGroups[group.key] ?? openByDefault;
+  const toggleGroup = (group) => setToggledGroups(prev => ({ ...prev, [group.key]: !isGroupOpen(group) }));
+  const allGroupsOpen = alignmentGroups.length > 0 && alignmentGroups.every(isGroupOpen);
+  const setAllGroups = (open) => setToggledGroups(Object.fromEntries(alignmentGroups.map(g => [g.key, open])));
+
+  const tableData = groupByAlignment
+    ? alignmentGroups.flatMap(g => (isGroupOpen(g) ? [g, ...g.rows] : [g]))
+    : filteredRows;
+
+  // Progress by length; falls back to row count when the group has no usable length
+  const groupPercent = (group, count, length) =>
+    Math.round(group.length > 0 ? (length / group.length) * 100 : (count / group.rows.length) * 100);
+
+  const renderProgress = (group, count, length, barClass) => {
+    const pct = groupPercent(group, count, length);
+    return (
+      <div className="min-w-[140px]" title={`${count} of ${group.rows.length} rows done`}>
+        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-gray-700">
+          <span>{length.toFixed(0)} / {group.length.toFixed(0)} m</span>
+          <span>{pct}%</span>
+        </div>
+        <div className="mt-1 h-1.5 rounded-full bg-white border border-gray-200 overflow-hidden">
+          <div className={`h-full ${barClass}`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+        </div>
+      </div>
+    );
+  };
+
+  const chainageRange = (group) =>
+    group.minChainage === null ? '-' : `${group.minChainage.toFixed(3)} → ${group.maxChainage.toFixed(3)}`;
+
+  // One cell per table column, so frozen columns and the column filter keep working
+  const renderGroupRow = (group) => {
+    const open = isGroupOpen(group);
+    const cell = 'px-4 py-2.5 text-center text-sm whitespace-nowrap bg-indigo-50 text-gray-800 font-semibold';
+    return (
+      <tr key={`group-${group.key}`} className="border-b border-indigo-100">
+        <td className={cell}>
+          <button
+            type="button"
+            onClick={() => toggleGroup(group)}
+            aria-expanded={open}
+            aria-label={`${open ? 'Close' : 'Open'} ${group.name}`}
+            className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800"
+          >
+            {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+            <span className="text-xs">{group.rows.length} rows</span>
+          </button>
+        </td>
+        {DESIGN_COLUMNS.map(col => (
+          <td key={col.key} className={cell}>
+            {col.key === 'alignment' ? (
+              <button type="button" onClick={() => toggleGroup(group)} className="font-bold text-indigo-700 hover:underline">
+                {group.name}
+              </button>
+            ) : col.key === 'chainage' ? chainageRange(group) : ''}
+          </td>
+        ))}
+        <td className={`${cell} !px-2`}>{renderProgress(group, group.execCount, group.execLength, 'bg-indigo-500')}</td>
+        <td className={`${cell} !px-2`}>{renderProgress(group, group.actualCount, group.actualLength, 'bg-emerald-500')}</td>
+        {uniquePipeDias.map(dia => (
+          <td key={`dia-${dia}`} className={cell}>
+            {group.diaTotals[String(dia)] !== undefined ? group.diaTotals[String(dia)].toFixed(3) : '-'}
+          </td>
+        ))}
+      </tr>
+    );
+  };
+
+  const renderGroupCard = (group) => (
+    <button
+      key={`group-${group.key}`}
+      type="button"
+      onClick={() => toggleGroup(group)}
+      aria-expanded={isGroupOpen(group)}
+      className="w-full text-left bg-indigo-50 rounded-lg border border-indigo-200 p-3 space-y-2"
+    >
+      <div className="flex items-center justify-between text-xs font-bold text-indigo-700">
+        <span className="flex items-center gap-1">
+          {isGroupOpen(group) ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {group.name}
+        </span>
+        <span className="text-[10px] text-gray-600">{group.rows.length} rows</span>
+      </div>
+      <div className="text-[10px] text-gray-600">Chainage: {chainageRange(group)}</div>
+      <div className="text-[10px] text-gray-600">Execution{renderProgress(group, group.execCount, group.execLength, 'bg-indigo-500')}</div>
+      <div className="text-[10px] text-gray-600">Actual{renderProgress(group, group.actualCount, group.actualLength, 'bg-emerald-500')}</div>
+    </button>
+  );
+
   const renderRow = (item, idx) => {
+    if (item.__group) return renderGroupRow(item);
     const key = rowKey(item);
     const isExecuted = executedKeys.has(key);
     const actualEntry = actualByKey.get(key);
@@ -130,7 +258,7 @@ export default function ViewDesign() {
     const serialNo = rowIndexMap.get(item);
 
     return (
-      <tr key={idx} className="hover:bg-indigo-50/30 transition-colors border-b border-gray-100">
+      <tr key={`row-${serialNo}`} className="hover:bg-indigo-50/30 transition-colors border-b border-gray-100">
         <td className="px-4 py-3 text-center text-sm text-gray-500 font-semibold whitespace-nowrap leading-none">
           {serialNo}
         </td>
@@ -182,6 +310,7 @@ export default function ViewDesign() {
   };
 
   const renderCard = (item, idx) => {
+    if (item.__group) return renderGroupCard(item);
     const key = rowKey(item);
     const isExecuted = executedKeys.has(key);
     const actualEntry = actualByKey.get(key);
@@ -190,7 +319,7 @@ export default function ViewDesign() {
     const serialNo = rowIndexMap.get(item);
 
     return (
-      <div key={idx} className="bg-white rounded-lg border border-indigo-50 shadow-sm p-3 space-y-1.5">
+      <div key={`row-${serialNo}`} className="bg-white rounded-lg border border-indigo-50 shadow-sm p-3 space-y-1.5">
         <div className="flex justify-between text-[10px]">
           <span className="text-gray-500">Serial No:</span>
           <span className="text-gray-800 font-semibold">{serialNo}</span>
@@ -394,11 +523,34 @@ export default function ViewDesign() {
         </div>
       </div>
 
+      {/* Alignment grouping controls */}
+      <div className="flex items-center justify-between gap-2 flex-wrap px-2 sm:px-0">
+        <label className="flex items-center gap-2 text-xs md:text-sm font-semibold text-gray-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={groupByAlignment}
+            onChange={(e) => setGroupByAlignment(e.target.checked)}
+            className="w-4 h-4 accent-indigo-600 cursor-pointer"
+          />
+          Group by Alignment
+          <span className="text-gray-500 font-medium">({alignmentGroups.length})</span>
+        </label>
+        {groupByAlignment && alignmentGroups.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setAllGroups(!allGroupsOpen)}
+            className="text-xs md:text-sm font-semibold text-indigo-600 hover:text-indigo-800"
+          >
+            {allGroupsOpen ? 'Collapse all' : 'Expand all'}
+          </button>
+        )}
+      </div>
+
       {/* Design Table */}
       <div className="flex-none h-[calc(100vh-140px)] min-h-[420px] bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col mx-2 sm:mx-0">
         <DataTable
           headers={tableHeaders}
-          data={filteredRows}
+          data={tableData}
           renderRow={renderRow}
           renderCard={renderCard}
           minWidth="1550px"
