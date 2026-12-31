@@ -290,7 +290,7 @@ export default function EquipmentBillingView() {
           <Table>
             <TableHeader>
               <TableRow>
-                {['Bill No', 'Period', 'Party Name', 'Equipment', 'Work Order', 'Project', 'Actual', 'Min', 'Billable', 'Rate/Day', 'Total', 'Paid', 'Balance', 'Status', 'Payment', ''].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}
+                {['Bill No', 'Period', 'Vendor Name', 'Equipment', 'Work Order', 'Project', 'Actual', 'Min', 'Billable', 'Rate/Day', 'Total', 'Paid', 'Balance', 'Status', 'Payment', ''].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}
               </TableRow>
             </TableHeader>
             <TableBody>

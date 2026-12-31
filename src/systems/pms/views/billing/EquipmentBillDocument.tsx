@@ -20,7 +20,7 @@ function toBillPdf(bill: any): BillPdfProps {
   const sheet = billDays(bill.period_from, bill.period_to, bill.logs || []);
   const t = sheet.total;
   return {
-    title: 'EQUIPMENT HIRE BILL',
+    title: 'EQUIPMENT HIRE SUMMARY',
     billNo: bill.bill_no,
     billDate: day(bill.created_at),
     refType: 'Work Order',
@@ -145,7 +145,7 @@ export default function EquipmentBillDocument({ billId, onClose }: { billId: num
         <DialogHeader>
           <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
             <Receipt className="w-5 h-5 text-indigo-600" />
-            Equipment Hire Bill — {bill?.bill_no ?? ''}
+            Equipment Hire Summary — {bill?.bill_no ?? ''}
           </DialogTitle>
         </DialogHeader>
 
