@@ -290,12 +290,12 @@ export default function EquipmentBillingView() {
           <Table>
             <TableHeader>
               <TableRow>
-                {['Bill No', 'Period', 'Equipment', 'Work Order', 'Project', 'Actual', 'Min', 'Billable', 'Rate/Day', 'Total', 'Paid', 'Balance', 'Status', 'Payment', ''].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}
+                {['Bill No', 'Period', 'Party Name', 'Equipment', 'Work Order', 'Project', 'Actual', 'Min', 'Billable', 'Rate/Day', 'Total', 'Paid', 'Balance', 'Status', 'Payment', ''].map((h) => <TableHead key={h} className="text-xs font-bold">{h}</TableHead>)}
               </TableRow>
             </TableHeader>
             <TableBody>
               {bills.length === 0 ? (
-                <TableRow><TableCell colSpan={15} className="h-24 text-center text-xs text-slate-500">No equipment bills yet.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={16} className="h-24 text-center text-xs text-slate-500">No equipment bills yet.</TableCell></TableRow>
               ) : bills.map((b) => (
                 <TableRow key={b.id} className="text-xs">
                   <TableCell>
@@ -308,6 +308,7 @@ export default function EquipmentBillingView() {
                     </button>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{day(b.period_from)} – {day(b.period_to)}</TableCell>
+                  <TableCell className="font-semibold">{b.vendor_name || '-'}</TableCell>
                   <TableCell>{b.machine_name}{b.registration_no ? ` (${b.registration_no})` : ''}</TableCell>
                   <TableCell>{b.po_number}</TableCell>
                   <TableCell>{b.project_name}</TableCell>
